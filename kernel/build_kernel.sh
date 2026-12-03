@@ -1,5 +1,6 @@
 #!/bin/bash
 # Build the PC kernel: Fedora's config + Android's android-base.config + pc.config, with AOSP's clang.
+# This fork adds cachy.config (BORE, zram, BBR) and cachy-lto.config (ThinLTO; KERNEL_LTO=none skips it).
 #   device/pc/pc_x86_64/kernel/build_kernel.sh [config|all]   (run from the top of the Lineage tree)
 # Output: $KERNEL_OUT (out/kernel-pc): arch/x86/boot/bzImage and modules-install/lib/modules/<release>.
 # Modules are signed with the builder's Secure Boot key: $PC_SECUREBOOT_KEYS/pc-secureboot.pem
@@ -17,9 +18,9 @@ JOBS=${KERNEL_JOBS:-$(nproc)}
 # (no spaces, lower case), on "lineage-pc".
 export KBUILD_BUILD_USER=${KBUILD_BUILD_USER:-$( (git config user.name || id -un) | tr -d ' ' | tr '[:upper:]' '[:lower:]')}
 export KBUILD_BUILD_HOST=${KBUILD_BUILD_HOST:-lineage-pc}
-# The release is the version plus CONFIG_LOCALVERSION only: kernel/patches/ leave the tree modified,
-# and an unset LOCALVERSION makes setlocalversion append "-dirty".
-export LOCALVERSION=
+# The release is the version plus CONFIG_LOCALVERSION and "-cachy" (this fork's kernel): kernel/patches/
+# leave the tree modified, and an unset LOCALVERSION makes setlocalversion append "-dirty".
+export LOCALVERSION=-cachy
 MAKE=(make -C "$SRC" O="$OUT" LLVM=1 PATH="$CLANG:$PATH")
 
 mkdir -p "$OUT"
@@ -69,12 +70,18 @@ surface_expected "$EXPECTED"
 surface_applied "$EXPECTED" || surface_series | git -C "$SRC" apply --whitespace=nowarn
 rm -rf "$EXPECTED"
 python3 "$HERE/kconfig.py" signing "$OUT/signing.config" "$SIGNING_KEY"
+# This fork's fragments, after pc.config: cachy.config, and ThinLTO unless KERNEL_LTO=none.
+CACHY=("$HERE/cachy.config")
+[[ ${KERNEL_LTO:-thin} == none ]] || CACHY+=("$HERE/cachy-lto.config")
 python3 "$HERE/kconfig.py" merge "$OUT/.config" "$HERE/fedora-7.2.config" "$REQUIRED" "$HERE/pc.config" \
-    "$OUT/signing.config"
+    "${CACHY[@]}" "$OUT/signing.config"
 env PATH="$CLANG:$PATH" "${MAKE[@]}" olddefconfig >/dev/null
 python3 "$HERE/kconfig.py" check "$REQUIRED" "$OUT/.config" "$HERE/not-applicable.txt"
 # Our own fragment too: a dependency can silently turn a =y into =m.
 python3 "$HERE/kconfig.py" check "$HERE/pc.config" "$OUT/.config"
+for fragment in "${CACHY[@]}"; do
+    python3 "$HERE/kconfig.py" check "$fragment" "$OUT/.config"
+done
 python3 "$HERE/kconfig.py" check "$OUT/signing.config" "$OUT/.config"
 [[ ${1:-all} == config ]] && exit 0
 env PATH="$CLANG:$PATH" "${MAKE[@]}" -j"$JOBS" bzImage modules
