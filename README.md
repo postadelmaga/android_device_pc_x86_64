@@ -46,6 +46,30 @@ the zram swap are on, every module loads without a version or signature error, n
 times in a VM swing with the host's disk cache and say nothing about the kernel; speed is still to be
 measured on real hardware.
 
+### Measuring it
+
+A VM says nothing about speed (its boot times follow the host's disk cache), so `bench/pc_bench.py`
+measures on a real PC, from another computer over adb:
+
+- `sched`: how late a short periodic burst wakes up (`bench/schedlat.c`), idle and with two spinning
+  threads per CPU: what BORE is for.
+- `start`, `jank`: app starts and scrolling frame times, idle and under the same load.
+- `mem`: after opening apps, `bench/memhog.c` takes 60% of the RAM; how many apps survive and how they
+  start again: what zram is for.
+
+Each piece is switched on the same boot, so nothing else changes (`--conditions bore1,bore0`,
+`zram1,zram0`; root from Settings > System > Root access). Upstream's kernel against this one: both ISOs
+on one Ventoy stick, named `…_VTGRUB2.iso` (in Ventoy's normal mode pc-init takes the first `LINEAGE_PC`
+ISO it finds, which may be the other one), started with the persistent entry so both use the same
+`LineageOS/userdata.img`, one `--label` each.
+
+```sh
+bench/pc_bench.py check -s 192.168.1.50:5555     # adb over the network; allow the computer and root on screen
+bench/pc_bench.py run -s 192.168.1.50:5555 --label cachy --conditions bore1,bore0 --out bore.csv
+bench/pc_bench.py run -s 192.168.1.50:5555 --label cachy --conditions zram1,zram0 --tests mem --out zram.csv
+bench/pc_bench.py summary bore.csv               # medians per condition, as a Markdown table
+```
+
 ### An ISO without building Android
 
 The kernel builds on any Linux machine (an ARM one too, cross-compiling), without the Android tree; then
@@ -111,6 +135,14 @@ Every file this fork adds or changes; the rest of the tree is upstream's as it i
   ([An ISO without building Android](#an-iso-without-building-android)).
 - `iso/test_remaster_iso.py` (new): the module indexes, the room in `system.img`, the debugfs edits
   (owner, mode, SELinux label; a failed command stops it), the key on the EFI image.
+
+**Measurements**
+
+- `bench/pc_bench.py` (new): A/B tests over adb on a real PC, with switches on one boot, and their summary
+  ([Measuring it](#measuring-it)).
+- `bench/schedlat.c`, `bench/memhog.c` (new): wake-up latency under load; memory pressure. Static, baseline x86_64.
+- `bench/test_pc_bench.py` (new): parsing of `am start`, `gfxinfo` and the programs' output, app choice,
+  condition order, the summary; builds and runs both programs.
 
 **Sources**
 
