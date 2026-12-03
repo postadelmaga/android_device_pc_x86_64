@@ -309,3 +309,5 @@ $(call inherit-product-if-exists, vendor/capivapp/capivapp.mk)
 # (PC_CHROMIUM_CERT), the build keeps Jelly.
 $(call inherit-product, device/pc/pc_x86_64/browser/chromium.mk)
 
+# This fork's additions (CachyOS-style tuning): zram swap and opt-in TCP BBR (cachy.mk).
+$(call inherit-product, device/pc/pc_x86_64/cachy.mk)

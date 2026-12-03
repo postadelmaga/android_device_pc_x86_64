@@ -1,0 +1,14 @@
+# This fork's additions (kernel/cachy.config), in /vendor/etc/init beside init.pc.rc, which stays as it is.
+
+# Compressed swap in RAM (fstab.zram): lmkd keeps more apps cached before it has to kill one. zram0
+# exists from the start (built in), and late-fs comes before any app runs.
+on late-fs
+    swapon_all /vendor/etc/fstab.zram
+
+# TCP BBR in place of cubic, opt-in (it only paces what this PC sends):
+#   setprop persist.vendor.pc.tcp_bbr 1   (0 goes back to cubic; kept across reboots)
+on property:persist.vendor.pc.tcp_bbr=1
+    write /proc/sys/net/ipv4/tcp_congestion_control bbr
+
+on property:persist.vendor.pc.tcp_bbr=0
+    write /proc/sys/net/ipv4/tcp_congestion_control cubic

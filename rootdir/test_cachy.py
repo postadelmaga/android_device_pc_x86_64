@@ -1,0 +1,60 @@
+"""This fork's zram swap and opt-in TCP BBR: init.pc.cachy.rc, fstab.zram, installed by cachy.mk."""
+
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).parent
+DEVICE = ROOT.parent
+RC = (ROOT / "init.pc.cachy.rc").read_text()
+FSTAB = [line.split() for line in (ROOT / "fstab.zram").read_text().splitlines()
+         if line.strip() and not line.startswith("#")]
+MK = (DEVICE / "cachy.mk").read_text()
+
+
+def block(trigger):
+    """The commands of the init block that starts with trigger."""
+    return RC.split(trigger + "\n", 1)[1].split("\n\n", 1)[0].rstrip("\n")
+
+
+class ZramTest(unittest.TestCase):
+    def test_one_swap_on_zram0_at_half_the_ram(self):
+        self.assertEqual(FSTAB, [["/dev/block/zram0", "none", "swap", "defaults", "zramsize=50%"]])
+
+    def test_init_turns_it_on_from_the_installed_fstab(self):
+        self.assertIn("swapon_all /vendor/etc/fstab.zram", block("on late-fs"))
+        self.assertIn("device/pc/pc_x86_64/rootdir/fstab.zram:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.zram", MK)
+
+    def test_vold_fstab_is_left_as_it_is(self):
+        self.assertNotIn("zram", (ROOT / "fstab.pc").read_text())
+
+    def test_zram0_is_a_swap_device_for_selinux(self):
+        contexts = (DEVICE / "sepolicy/vendor/file_contexts").read_text()
+        self.assertIn("/dev/block/zram0 u:object_r:swap_block_device:s0", contexts)
+
+    def test_the_kernel_has_zram_built_in(self):
+        self.assertIn("CONFIG_ZRAM=y\n", (DEVICE / "kernel/cachy.config").read_text())
+
+
+class TcpBbrTest(unittest.TestCase):
+    def test_opt_in_and_back(self):
+        self.assertEqual(block("on property:persist.vendor.pc.tcp_bbr=1"),
+                         "    write /proc/sys/net/ipv4/tcp_congestion_control bbr")
+        self.assertEqual(block("on property:persist.vendor.pc.tcp_bbr=0"),
+                         "    write /proc/sys/net/ipv4/tcp_congestion_control cubic")
+
+    def test_nothing_else_switches_it(self):
+        self.assertEqual(RC.count("tcp_congestion_control bbr"), 1)
+
+
+class InstallTest(unittest.TestCase):
+    def test_the_rc_file_is_read_by_init_beside_init_pc_rc(self):
+        # init reads every .rc in /vendor/etc/init; init.pc.rc (in init/hw) is not changed by this fork.
+        self.assertIn("device/pc/pc_x86_64/rootdir/init.pc.cachy.rc:"
+                      "$(TARGET_COPY_OUT_VENDOR)/etc/init/init.pc.cachy.rc", MK)
+
+    def test_device_mk_inherits_it(self):
+        self.assertIn("$(call inherit-product, device/pc/pc_x86_64/cachy.mk)", (DEVICE / "device.mk").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
