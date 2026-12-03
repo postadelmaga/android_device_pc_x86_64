@@ -32,6 +32,20 @@ The kernel patches apply on 7.2.15 in `build_kernel.sh`'s order (ours, these, li
 patched files build with clang. **System updates** still reads upstream's update list: a whole update
 from it would bring back upstream's kernel and system.
 
+### Download
+
+[Releases](https://github.com/postadelmaga/android_device_pc_x86_64/releases) of this fork: upstream's
+ISO with this kernel (the ISO itself is on SourceForge, linked from the release, as it is over GitHub's
+2 GiB per file), and beside it the signed kernel, the modules, the kernel's config, its source as one
+patch on [linux-7.2.15](https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.2.15.tar.xz), the key for
+MokManager and their SHA256SUMS. These are not upstream's builds: report problems with them here, not
+upstream.
+
+Checked so far in QEMU/KVM (UEFI and GRUB from the ISO, OVMF, virgl): Android finishes booting, BORE and
+the zram swap are on, every module loads without a version or signature error, no kernel warning. Boot
+times in a VM swing with the host's disk cache and say nothing about the kernel; speed is still to be
+measured on real hardware.
+
 ### An ISO without building Android
 
 The kernel builds on any Linux machine (an ARM one too, cross-compiling), without the Android tree; then
@@ -101,7 +115,7 @@ Every file this fork adds or changes; the rest of the tree is upstream's as it i
 **Sources**
 
 - `local_manifest.xml`: a `fork` remote; `device/pc/pc_x86_64` comes from this fork's `lineage-24.0-cachy`.
-- `README.md`: this section, and [Sources](#sources) downloads this fork's manifest.
+- `README.md`: this section (with [Download](#download)), and [Sources](#sources) downloads this fork's manifest.
 - `test_local_manifest.py`: the manifest's address in the README is this fork's.
 
 ## Status
