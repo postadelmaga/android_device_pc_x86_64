@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Privileged permissions of PcModem (system_ext priv-app). NETWORK_FACTORY (or NETWORK_SETTINGS) is what
+     ConnectivityManager.registerNetworkAgent asks of the caller; both are signature or privileged level, so
+     a privileged app gets them only when listed here. -->
+<permissions>
+    <privapp-permissions package="org.lineageos.pcmodem">
+        <permission name="android.permission.NETWORK_FACTORY" />
+        <permission name="android.permission.NETWORK_SETTINGS" />
+    </privapp-permissions>
+</permissions>

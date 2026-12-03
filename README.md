@@ -211,7 +211,7 @@ two that live outside the Android tree).
 | --- | --- |
 | [PcInstaller](https://github.com/mateusseiboth/android_packages_apps_PcInstaller) | Installs the system from the live USB stick, and once installed it is **System updates**: updates and patches, from a file or online. |
 | [PcFiles](https://github.com/mateusseiboth/android_packages_apps_PcFiles) | **Files**, the file manager (it replaces the stock Files app; partitions mounted by Disks show there too). |
-| [PcTerminal](https://github.com/mateusseiboth/android_packages_apps_PcTerminal) | **Terminal** and Linux containers (Debian, Ubuntu, Fedora, Arch...), with its root service pc-containerd; also an Android shell (`adb shell`-like, root with Rooted debugging on), and Android's external drives under `/media` in the containers. |
+| [PcTerminal](https://github.com/mateusseiboth/android_packages_apps_PcTerminal) | **Terminal** and Linux containers (Debian, Ubuntu, Fedora, Arch...), with its root service pc-containerd; also an Android shell (`adb shell`-like, root with Rooted debugging on), Android's external drives under `/media` in the containers, and a USB devices and drives page that shares a whole USB device with a container or gives it a USB drive as a whole disk. |
 | [PcWayland](https://github.com/mateusseiboth/android_packages_apps_PcWayland) | Runs Linux apps as windows of their own (Wayland and X11 with GPU acceleration, sound). |
 | [PcPrint](https://github.com/mateusseiboth/android_packages_apps_PcPrint) | **Printers and scanners**: prints to network and USB printers without drivers, scans with eSCL scanners. |
 | [PcDisks](https://github.com/mateusseiboth/android_packages_apps_PcDisks) | **Disks**: partitions, mounting, formatting, labels and disk health. |
@@ -219,6 +219,7 @@ two that live outside the Android tree).
 | [PcRemote](https://github.com/mateusseiboth/android_packages_apps_PcRemote) | **Remote desktop**: lets another computer connect to this one by RDP, switched on in Settings. |
 | [PcAdBlock](https://github.com/mateusseiboth/android_packages_apps_PcAdBlock) | **Ad blocking** for every app, from block lists you add by URL (Settings > Network & internet). |
 | [PcRoot](https://github.com/mateusseiboth/android_packages_apps_PcRoot) | **Root access**, off by default: `su`, the root service and a root manager (Settings > System > Root access). |
+| [PcKeyMapper](https://github.com/mateusseiboth/android_packages_apps_PcKeyMapper) | **Key Mapper**: turns keys and the mouse into touches on the screen, per game. `Ctrl+Shift+K` places the controls over the game: taps, a joystick on WASD or the arrows, and aiming with the mouse. |
 | [PcClipboard](https://github.com/mateusseiboth/android_packages_apps_PcClipboard) | Clipboard history: texts, images and links copied recently, one click away in the status bar. |
 | [PcTaskManager](https://github.com/mateusseiboth/android_packages_apps_PcTaskManager) | **Task manager**: what is running, how much CPU and memory it uses, a way to end an app, and the wakelocks that keep the PC awake. |
 | [PcDiagnostics](https://github.com/mateusseiboth/android_packages_apps_PcDiagnostics) | **Diagnostics**: live CPU, memory, storage, GPU (Intel and AMD), CPU idle states, battery (power and temperature) and network readings, and testers for the keyboard, touchpad, speakers, microphone, camera and more. In the Google apps edition it also has a Google certification page with the device ID (GSF) to register for the Play Store. |
@@ -241,7 +242,7 @@ two that live outside the Android tree).
 | [frameworks/base](https://github.com/mateusseiboth/android_frameworks_base) | The desktop: status bar with media chip (title, previous, play, next, close), clipboard button, notification cards, windows, task bar, Single bar, lid and power button behavior (SystemUI, WM Shell and the window manager). |
 | [Launcher3](https://github.com/mateusseiboth/android_packages_apps_Launcher3) | The desktop (icons, files and apps dropped on it, Linux apps), app list and task bar. |
 | [vendor/pc/ui](https://github.com/mateusseiboth/android_vendor_pc_ui) | The desktop's overlays and feature flags. |
-| [Settings](https://github.com/mateusseiboth/android_packages_apps_Settings) | Settings for a computer: monitors, battery only when there is one, remote desktop, Power (profile, turbo, idle states, power limits, fan curve, power button) and Single bar. |
+| [Settings](https://github.com/mateusseiboth/android_packages_apps_Settings) | Settings for a computer: monitors, battery only when there is one, remote desktop, Power (profile, turbo, idle states, power limits, fan curve, power button), Single bar, Root access, ad blocking and the network manager's pages, and Adaptive brightness only on a PC with a light sensor. |
 | [SetupWizard](https://github.com/mateusseiboth/android_packages_apps_SetupWizard) | The first-boot setup. |
 | [frameworks/native](https://github.com/mateusseiboth/android_frameworks_native) | SurfaceFlinger with two screens: the built-in one paces the frames. |
 | [Connectivity](https://github.com/mateusseiboth/android_packages_modules_Connectivity) | Local network access for the Linux containers. |
@@ -263,7 +264,7 @@ device/pc/pc_x86_64/secureboot/fetch_shim.sh          # -> out/secureboot/shim
 # libclc22-spirv spirv-llvm-translator22-devel on Fedora 45)
 meson setup ... external/mesa3d  # see "Mesa host tools" below
 device/pc/pc_x86_64/kernel/stage_firmware.sh          # /lib/firmware -> vendor/pc/firmware
-device/pc/pc_x86_64/kernel/build_kernel.sh            # -> out/kernel-pc (modules signed with your key)
+device/pc/pc_x86_64/kernel/build_kernel.sh            # -> out/kernel-pc (modules signed with your key; builds Broadcom's wl too)
 source build/envsetup.sh && lunch lineage_pc_x86_64-cp2a-userdebug && m systemimage
 python3 device/pc/pc_x86_64/iso/build_iso.py out/lineage-pc.iso   # signs GRUB and the kernel with your key
 ```
@@ -398,8 +399,15 @@ The details are in the app's README.
 
 - A container's home is the person's Android storage, and the drives Android sees (USB sticks, SD cards)
   show under `/media`, also while plugged in.
+- **USB devices and drives** (Terminal's USB button): a whole USB device can be shared with a running container
+  (it shows at the same `/dev/bus/usb/BBB/DDD`, so libusb tools such as flashrom work), and a USB drive Android
+  mounted can be given to a container as a whole disk (`/dev/sdX` and its partitions, for `fdisk`, `dd`,
+  `mkfs`): Android ejects it first and mounts it again when it comes back, is unplugged or the container stops.
+  Inside a container, file systems mount only through FUSE drivers (ntfs-3g), not with a plain `mount`.
+- **Window buttons**: new containers set GTK's title bar layout to minimize, maximize and close (GNOME's default
+  shows only close); a layout the person set stays.
 - The Terminal also opens an **Android shell** as `adb shell` gives it; with **Rooted debugging** on in
-  Developer options it opens as root, as `adb shell` after `adb root` (the system has no `su`).
+  Developer options it opens as root, as `adb shell` after `adb root`.
 - The kernel carries what containers need: namespaces and cgroups, id-mapped mounts on vfat, exFAT, ext4 and
   ntfs3, System V IPC (Steam, Wine, X11 shared memory), TUN and the bridge, binfmt_misc.
 - `device.mk` installs `PcTerminal`, `pc-containerd` and `PcWayland`, and the build adds their SELinux
@@ -573,10 +581,15 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
 
 ## Hardware support
 
+- **Processor**: Android's x86_64 build needs SSSE3, SSE4.1, **SSE4.2** and **POPCNT** (Intel Core 1st
+  generation or newer, AMD Bulldozer or Jaguar or newer). A Core 2 starts the kernel and then panics when
+  `init` meets an unknown instruction (`Attempted to kill init! exitcode=0x00000004`).
 - **Sensors** (`sensors/`, `android.hardware.sensors-service.pc`): the kernel's IIO devices, found by their
   channels. An accelerometer (with the mount matrix) makes Auto-rotate work on tablets and convertibles (WindowManager does not fix the
   rotation of a PC that has an accelerometer; one without keeps the rotation the user chose),
-  and a light sensor feeds adaptive brightness. A PC without them lists no sensors.
+  and a light sensor feeds adaptive brightness (`config_automatic_brightness_available` and a lux curve in
+  vendor/pc/ui's framework overlay; Settings offers Adaptive brightness only on a PC with a light sensor, #93).
+  A PC without them lists no sensors.
   When the driver or ACPI gives no mount matrix, or a wrong one, `persist.vendor.pc.sensors.accel_mount_matrix`
   sets it in the sysfs file's format (`x1, y1, z1; x2, y2, z2; x3, y3, z3`, finite numbers), e.g.
   `setprop persist.vendor.pc.sensors.accel_mount_matrix "0, 1, 0; 1, 0, 0; 0, 0, 1"` swaps x and y; the HAL
@@ -601,8 +614,35 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   `wifi/pc-radios.sh` turns Wi-Fi back on when a laptop's Wi-Fi key lifts the radio's hard block (Android does
   not follow rfkill) and restarts the supplicant. `rootdir/pc-drivers.sh` unblocks radios another system left
   blocked and loads the modules drivers ask for by name (`pc-modprobe.sh`).
+- **Broadcom Wi-Fi**: every family Linux can drive is in the image, each PCI id with exactly one driver. `brcmfmac`
+  (PCIe, SDIO, USB; the firmware, NVRAM and CLM files of `brcm/` and `cypress/` come from linux-firmware),
+  `brcmsmac` (BCM4313, 43224, 43225, 43227, 43228) and `b43`/`b43legacy` (BCM4306, 4318 and older, with the open
+  OpenFWWF firmware) are in-tree modules. Broadcom's `wl` (broadcom-sta) is built out of tree by
+  `kernel/build_wl.sh` for the cards nothing else runs: the 802.11ac BCM4352 (`14e4:43b1`, Dell DW1550) and
+  BCM4360 (`14e4:43a0`, MacBooks), BCM4331, BCM43142, and the ssb BCM4311, BCM4312, BCM4321 and BCM4322, whose
+  b43 firmware cannot be shipped. `wl` runs in its cfg80211 mode, names its interface `wlan0`, and lists only
+  its own PCI ids; `kernel/patches/0011-*` takes those ids away from the `bcma` and `ssb` bridges, which
+  otherwise bind the card and leave it without a driver (#99). The tarball is downloaded from Broadcom and
+  checked against its SHA-512 (it is never stored in git), and patched with `external/broadcom-wl`. Not shipped:
+  b43's own firmware (Broadcom's license does not let it be redistributed), Apple's firmware for the T2 parts
+  (BCM4377, 4378, 4387) and the NVRAM files named after a board with a space in its DMI name (Android's build
+  cannot copy them).
+  **License of `wl`**: Broadcom's Software License Agreement (`lib/LICENSE.txt` in the tarball, shipped as
+  `/vendor/etc/licenses/broadcom-wl/LICENSE.txt`) lets anyone distribute the software "complete, unmodified and
+  only for use with a Broadcom Product", under that agreement and with a copy of it, and makes the distributor
+  defend and indemnify Broadcom against third-party claims. The module is proprietary (`MIXED/Proprietary`
+  taints the kernel); the wrapper around it only carries open patches.
 - **Audio**: `pc-audio.sh` makes the first analog card card 0 and raises its levels; HD Audio capture uses a
-  48 kHz stereo profile with the capture unmuted; SOF cards (Surface Pro 7) get their DMIC microphones.
+  48 kHz stereo profile with the capture unmuted; SOF cards (Surface Pro 7) get their DMIC microphones, and Intel
+  AVS cards (Chromebooks) their speaker card and DMIC (#59). Recordings no longer stutter: the audio HAL stopped
+  pacing capture like the emulator and reads the sound card one period at a time (`patches/hardware/interfaces/0005`
+  and `0006`, #72). An AVS volume control starts at its maximum: the DMIC topology's `DMIC Volume` started at 0 and the
+  microphone recorded silence (`kernel/patches/0013`, #59). The kernel skips HD Audio jack events of a codec without a driver, which panicked a PC
+  that restarted right after boot (`kernel/patches/0010`, #80).
+- **Slow drivers**: `kernel/modules.blocklist` keeps modules whose probe takes seconds out of ueventd, which loads
+  one module at a time and makes no device node meanwhile; `rootdir/pc-slow-modules.sh` loads them in the
+  background. hp-wmi took 2 s on an HP Pavilion x360, long enough for apexd to give up and Android to reboot in a
+  loop (#80).
 - **Camera**: USB webcams through the external camera HAL; minigbm aligns NV12 and YV12 strides, and the
   camera HAL's SELinux policy finds the gralloc allocator and mapper. `camera/media_profiles_V1_0.xml` gives
   webcams 100 to 107 a 640x480 recording profile at 30 fps (H.264 and AAC), which a camera app's video mode
@@ -615,13 +655,42 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   (its 10-bit streams are not decoded), and the software codecs stay. Tried on a Ryzen 5600G only. `setprop
   persist.vendor.pc.hwvideo 0` turns the video engine off (only the software codecs stay), at once and after restarts. An encoder's input surface (screen recording) comes
   from the framework (`debug.stagefright.c2inputsurface=-1`): there is no OMX to ask for it. `faketouch` is declared so the Play Store lists apps.
+- **Mobile data and GPS** (`modem/`): the LTE/GNSS modem built into many business laptops (Dell DW5829e and
+  DW5820e, Lenovo, HP and Foxconn T77W968 and the other Qualcomm X20/X55 modules, Sierra EM7xxx, Quectel EM12).
+  One root daemon, `pc-modemd`, owns the modem, because two processes on `/dev/cdc-wdmN` would fight over MBIM
+  transactions. It finds the modem in sysfs (a USB device with a `cdc_mbim` or `qmi_wwan` interface, its
+  `cdc-wdmN`, `wwanN` and serial ports, or the kernel's `wwan` class), and then:
+  - **Data**: our own MBIM client (no libmbim) opens the device, reads its capabilities, checks the SIM (no SIM or
+    a PIN-locked one only shows in Settings, quietly), turns the radio on, registers, attaches, connects with the
+    APN (empty first, so the modem and the SIM choose; then the APNs provisioned on the SIM), reads the IP
+    configuration and puts the addresses and MTU on `wwan0` (rtnetlink). It reconnects when the network drops.
+    `PcModem` (a system app) registers a `NetworkAgent` for `wwan0`, so Android gets a metered cellular network with
+    routes, DNS and validation. A NetworkAgent was picked over Ethernet because `EthernetTracker` runs DHCP on the
+    interface (the modem has none) and cannot take an address that changes at every connection.
+    Only MBIM modems get data; a `qmi_wwan` modem gets GPS only.
+  - **GPS**: `android.hardware.gnss-service.pc` (AIDL `android.hardware.gnss` V7, minimal: start and stop, a
+    location from RMC and GGA, satellites from GSV and GSA, the NMEA callback; the extensions report unsupported)
+    asks the daemon for the engine over `/dev/socket/pc_modemd` and reads NMEA back. The daemon tries these ways to
+    start the engine in order until NMEA arrives (`modem/daemon/Gps.cpp`, `kStrategies`), logging each attempt:
+    a serial port that already streams NMEA, QMI LOC over MBIM (NMEA reports; the sentences come as QMI indications
+    and usually on the NMEA port as well), AT commands for Quectel (`AT+QGPS=1`), Sierra (`$GPS_START` written to
+    the NMEA port), Fibocom, Telit, SIMCom, u-blox, and the `AT$GPS=1` and `AT+GPS=1` variants.
+  - **Settings**: Network & internet > Mobile data: the switch (`persist.sys.pc.modem.enabled`), the APN
+    (`persist.sys.pc.modem.apn`, empty for automatic), the modem's state and the GPS state. The entry shows only
+    where the daemon found a modem.
+  - **Diagnostics**: everything the daemon tries and gets goes to logcat with the tag `pc-modemd` (the GNSS HAL
+    uses `pc-gnss`, the app `PcModem`), so the Diagnostics app's log zip shows where it stopped.
+    `adb shell pc-modemd --probe` prints the same report (device capabilities, SIM, radio and registration state,
+    the IP configuration, each GPS strategy and its result, the first NMEA lines); it runs a GPS test of up to
+    100 seconds. `pc-modemd --report` prints the log kept since the daemon started, without the test.
+    The kernel side (`cdc_mbim`, `qmi_wwan`, `option`, `qcserial`, `wwan`, `cdc-wdm`) is already built as modules.
 - **Displays**: `drm_hwcomposer` opens every DRM card; the internal screen paces SurfaceFlinger on two screens.
 - **Wake-ups**: `rootdir/pc-wakeup.sh` stops touchpads and wired network cards from waking a sleeping PC; a
   closed laptop wakes only from the power button or lid. A closed lid keeps a docked laptop awake.
 
 ### Tested devices
 
-What people reported on real PCs up to 2026-11-30, with releases up to 20261130-1450. The newest report of
+What people reported on real PCs up to 2026-12-03, with releases up to 20261203-1052. The newest report of
 each device counts.
 
 ✅ works, confirmed on that device | ⚠️ works in part, see the notes | 🔧 a fix was made, not confirmed on that
@@ -632,20 +701,28 @@ device yet (it may only be in the next ISO) | ❌ does not work | n/a the PC has
 | Dell Inspiron N5110 (i5-2430M, HD 3000 + GT 525M) | ⚠️ | ✅ | · | ❌ | 🔧 | · | · | · | · | ⚠️ | · | · | · | · | [#1](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/1) |
 | Dell Latitude 7490 (i7-8650U, UHD 620) | ✅ | ✅ | ✅ | · | · | ✅ | · | · | · | · | · | ⚠️ | · | · | [#3](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/3), [#4](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/4), [#5](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/5) |
 | Dell Vostro 3420 (i5-1235U, MX550) | ⚠️ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ | 🔧 | · | ✅ | · | ✅ | ✅ | ✅ | [#27](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/27) |
+| Dell Latitude 7420 and 7440 (Snapdragon X20 LTE, DW5829e) | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | · | [#94](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/94) |
+| Dell laptop with Cirrus CS8409 audio (Intel 12th gen) | ✅ | ✅ | · | · | · | · | 🔧 | ✅ | · | · | · | · | · | · | [#72](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/72) |
+| Dell XPS 15 9575 2-in-1 (i7-8705G, Radeon RX Vega M GL) | ❌ | · | · | · | · | · | · | · | · | · | · | · | · | · | [#55](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/55) |
 | HP 255 15.6 G10 (Ryzen 5 7520U, Radeon 610M) | 🔧 | ✅ | · | ❌ | 🔧 | · | · | · | · | · | · | · | · | · | [#12](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/12) |
 | HP 14s (14s-cf3062tu) | ✅ | ✅ | · | · | · | · | 🔧 | 🔧 | · | ⚠️ | · | · | · | · | [PcDiagnostics#1](https://github.com/mateusseiboth/android_packages_apps_PcDiagnostics/issues/1) |
 | HP Chromebook x360 11 G2 EE (Celeron N4000, UHD 600) | ✅ | ✅ | ✅ | ✅ | · | ✅ | · | ✅ | ✅ | ⚠️ | · | ✅ | ✅ | · | [#84](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/84) |
+| HP Pavilion x360 14-dh0 (UHD 620) | ✅ | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | [#80](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/80) |
 | Lenovo IdeaPad (Ryzen 7 5700U) | ✅ | ✅ | 🔧 | ✅ | ✅ | · | · | ❌ | · | · | · | · | · | · | · |
 | Lenovo E73z (4th gen Core i5) | ✅ | ✅ | · | ✅ | ✅ | · | · | ❌ | · | · | · | · | · | · | [#9](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/9) |
 | Lenovo ThinkPad E15 Gen 4 (Intel) | ✅ | ✅ | · | ❌ | · | · | · | · | · | · | · | · | · | · | [#2](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/2) |
 | Acer Nitro (Radeon Renoir/Cezanne + NVIDIA GA104) | ✅ | ✅ | 🔧 | · | · | · | · | · | · | · | · | · | · | · | [#25](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/25) |
 | Acer Aspire S5-391 | ✅ | ✅ | · | ✅ | · | · | · | · | · | · | · | · | · | · | [#33](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/33) |
+| Acer Chromebook Spin 11 R751T (Celeron N3350, HD 500) | ✅ | ✅ | 🔧 | · | ✅ | ✅ | ❌ | · | · | 🔧 | · | · | · | · | [#59](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/59), [#86](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/86), [#90](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/90), [#91](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/91), [PcLogin#1](https://github.com/mateusseiboth/android_packages_apps_PcLogin/issues/1), [PcInstaller#1](https://github.com/mateusseiboth/android_packages_apps_PcInstaller/issues/1) |
+| Apple MacBook Pro 7,1 (Core 2 Duo P8600) | ❌ | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | Asus X102B (AMD A4-1200, Radeon HD 8180) | ❌ | · | · | · | · | · | · | · | · | · | · | · | · | · | [#32](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/32) |
 | Chuwi UBook Pro (Celeron N4100) | ✅ | ✅ | · | · | ✅ | · | · | · | · | ⚠️ | · | · | · | · | [#38](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/38) |
+| Laptops with an Intel Celeron N4020 and an Intel N95 | ✅ | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | [#95](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/95) |
 | Desktop, i7-7700K + Radeon RX 5500 XT | ✅ | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | [#11](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/11) |
 | Desktop, Gigabyte A520M K V2 (Ryzen 5 5600G, Radeon Vega, ALC897, RTL8111), two monitors | ✅ | ✅ | ✅ | n/a | n/a | ✅ | ✅ | n/a | n/a | ✅ | n/a | ⚠️ | n/a | · | · |
 | Desktop, Gigabyte B550M AORUS ELITE (Ryzen 7 5800X, Radeon RX 7600, ALC897, RTL8111) | ✅ | ✅ | ✅ | n/a | n/a | ✅ | ✅ | n/a | n/a | ✅ | n/a | ✅ | n/a | ✅ | · |
 | Fujitsu Arrows Tap Q739 (i5-8365U, UHD 620, Intel AC9560) | ✅ | ✅ | ✅ | ⚠️ | ✅ | · | · | · | ✅ | · | ✅ | · | · | · | [#78](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/78) |
+| Intel tablet with a BOE 1920x1280 panel and a light sensor | ✅ | ✅ | · | · | · | · | · | · | · | · | ✅ | · | · | · | [#93](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/93) |
 | Microsoft Surface Pro 5 | ✅ | ✅ | · | ❌ | · | · | · | · | ⚠️ | ⚠️ | · | · | · | · | [#10](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/10) |
 | Microsoft Surface Pro 7 (i7-1065G7) | ✅ | ✅ | · | ✅ | · | ✅ | ✅ | · | ✅ | ✅ | ⚠️ | ✅ | 🔧 | · | [#28](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/28), [#29](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/29), [#30](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/30), [#31](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/31) |
 | Microsoft Surface Go 2 | ✅ | ✅ | · | 🔧 | ✅ | 🔧 | · | · | ✅ | ✅ | 🔧 | · | · | · | [#2](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/2), [#18](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/18), [#24](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/24) |
@@ -662,6 +739,12 @@ Notes:
   connect (the profiles are in the next ISO). The ALPS touchpad is shaky. USB tethering works.
 - **Dell Latitude 7490**: sleeps from the lid and the power button with the SD card reader disabled in the
   firmware setup; with it on, the reader wakes the PC.
+- **Dell Latitude 7420 and 7440**: their LTE modules (DW5829e, Snapdragon X20) also carry GPS/GNSS, which Android
+  does not see; logs asked for.
+- **Dell laptop with Cirrus CS8409 audio**: on 20261202-1919 the camera records video (a crash fixed there) and the
+  microphone stuttered in every app. Two audio HAL fixes followed: the first, as a patch, removed the silence the
+  service inserted; the second (reading the card one period at a time) is in 20261203-1052, not confirmed.
+- **Dell XPS 15 9575**: stays on the black "preparing Android" screen, also in safe graphics; logs asked for.
 - **Dell Vostro 3420**: the installed system starts with "SATA Operation: RAID On" (Intel VMD), fixed in 20261130-0804.
   Some starts only flash the screen and need another try. From a Ventoy stick, the normal mode panics in Ventoy's own
   boot script (`Comm: sh`, exit code 127); the GRUB2 mode starts. The Iris Xe draws, not the MX550. The microphone
@@ -672,6 +755,8 @@ Notes:
 - **HP 14s**: installed on ext4, on 20261128-1800. The built-in microphone (ALC236) and the webcam were not found; the
   fixes are in 20261130-0804 and 20261130-1450. Ctrl+Space changes the language of the on-screen keyboard only. The
   System update entry in Settings opened the Play services screen (fixed in 20261130-1450).
+- **HP Pavilion x360 14-dh0**: rebooted in a loop during boot (HP WMI driver, then an HD Audio panic during the
+  reboot); the hp-boot patch fixed it, confirmed after several restarts, and both fixes are in 20261203-0803.
 - **HP Chromebook x360 11 G2 EE**: 20261201-2051 (Google apps edition). The touchpad registers input only when
   pressed, not on a light touch.
 - **Lenovo IdeaPad**: brightness works too. Video restarted the screen before 20261128-1800 (YV12 on Radeon).
@@ -681,12 +766,21 @@ Notes:
 - **ThinkPad E15 Gen 4**: the report does not say which ISO it was.
 - **Acer Nitro**: video restarted the screen on 20261128-1319, fixed in 20261128-1800. The Radeon draws.
 - **Acer Aspire S5-391**: Wi-Fi stayed off before 20261130-0804, which fixed it. USB tethering works.
+- **Acer Chromebook Spin 11 R751T**: on 20261201-2051 the speakers (Intel AVS, MAX98357A) play; the built-in
+  microphone recorded silence on 20261203-1052 (its gain started at 0, fixed in the next version). Hardware video showed green stripes on 20261201-2051; the Intel
+  video fixes came in 20261202-1346, not confirmed there. Picking a user right after boot looped (fixed in
+  20261203-0803), Guest crashed the login screen and the first user had no System updates entry (fixed in
+  20261203-1052).
+- **Apple MacBook Pro 7,1**: the Core 2 Duo has no SSE4.2, so `init` stops at its first such instruction
+  (see Hardware support, Processor). Not supported.
 - **Asus X102B**: black screen; logs attached, not analyzed yet.
 - **Chuwi UBook Pro**: updated from 20261128 to 20261130-1450 with the System updates app. The firmware reports the built-in
   keyboard with none attached, so the on-screen keyboard stayed hidden; **Show on-screen keyboard** (Settings > System >
   Keyboard, 20261130-1450) is there and the setting makes it show. The touch screen (Goodix GXTP7386) and its stylus
   are listed, not reported in use. A Bluetooth keyboard pairs on 20261130-1450
   ([#40](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/40)).
+- **Laptops with a Celeron N4020 and an N95**: high CPU use while idle, logs asked for; the network manager
+  crashed at start on 20261203-0803 (fixed in 20261203-1052). Some Key Mapper text was black in dark mode.
 - **Desktop with the RX 5500 XT**: typing in windows left them blank until an update fixed it.
 - **Desktop with the A520M K V2**: our own test PC, installed to disk and updated with the System updates app.
   The picture lagged on the HDMI monitor with two monitors connected; version 20261127-1835 was reported fine.
@@ -696,7 +790,10 @@ Notes:
 - **Desktop with the B550M AORUS ELITE**: our own PC, on 20261128-1800, one monitor on DisplayPort.
   Sound works on the ALC897 and over HDMI/DP, and so do Ethernet and a USB keyboard and mouse.
 - **Fujitsu Arrows Tap Q739**: on 20261201-2051, video plays right with the Intel video patch. Wi-Fi (Intel
-  AC9560) drops while a video plays and goes away while Bluetooth is in use.
+  AC9560) drops while a video plays and goes away while Bluetooth is in use. The network manager crashed at start on
+  20261203-0803; the net-root patch fixed it, confirmed. Root did not work for other apps (fix pending).
+- **Intel tablet with a BOE 1920x1280 panel**: adaptive brightness shows in Settings and follows the room's
+  light on 20261203-0803.
 - **Surface Pro 5**: touch works, but light touches open the search; the pen was not tested. Wi-Fi turns itself
   off on 20261128-1800, also with a USB adapter. The Type Cover types; dragging with its touchpad does not work.
 - **Surface Pro 7**: on 20261130-0804, touch keeps working after a suspend, the built-in microphone records, the Type
@@ -892,7 +989,7 @@ Not started, in rough order:
 | `initrd/` | `pc_init.c`, the initrd's `/init` |
 | `iso/` | `build_iso.py`: live ISO (BIOS and UEFI with Secure Boot); also builds the installed system's GRUB (`grubx64.efi`, and `grub-pc/` for BIOS) |
 | `secureboot/` | `make_keys.sh` (your key pair), `fetch_shim.sh` (Fedora's shim), `secureboot.py` (key and shim lookup, SBAT, layout), `sb_boot_test.py` (QEMU check) |
-| `vulkan/` | `vulkan.pc`: picks the Mesa Vulkan driver from the GPU's DRM driver |
+| `vulkan/` | `vulkan.pc`: picks the Mesa Vulkan driver from the GPU's DRM driver (Intel: anv Gen9+, hasvk Gen7/8, none Gen6-) |
 | `gbm_mesa_wrapper/` | builds minigbm's wrapper around Mesa's GBM |
 | `rootdir/` | `init.pc.rc`, `ueventd.rc`, fstab and the boot scripts (`pc-drivers`, `pc-modprobe`, `pc-audio`, `pc-wakeup`, `pc-bootlog`) |
 | `terminal/` | KVM detection (`pc-hypervisor.sh`) and default permissions for the AVF terminal |
@@ -904,6 +1001,8 @@ Not started, in rough order:
 | `docs/` | `UPDATES.md` (update and patch format) and the screenshots |
 | `bootlog/` | `pc-bootlog`, the boot animation that shows the live log |
 | `power/` | `android.hardware.power-service.pc`, the Power HAL (profiles, battery tuning, charge limit) |
+| `modem/` | `pc-modemd` (the WWAN modem's daemon: MBIM data session, GNSS strategies), `android.hardware.gnss-service.pc` (the GNSS HAL) and `PcModem` (the app that gives Android the modem's network) |
+| `kernel/build_wl.sh` | builds Broadcom's `wl` against the kernel and installs it, signed, with the in-tree modules |
 | `audio/`, `wifi/`, `camera/` | HAL configuration; `wifi/pc-radios.sh` turns Wi-Fi back on when a laptop's Wi-Fi key lifts the radio's hardware block (Android does not follow rfkill) |
 | `sepolicy/` | vendor policy, and system_ext policy in `sepolicy/public` and `sepolicy/private` (SELinux is permissive while it is completed) |
 
@@ -949,7 +1048,8 @@ The public build has microG (GmsCore, GsfProxy, FakeStore) and F-Droid from
 its `vendorsetup.sh` downloads the APKs and checks their signatures. LineageOS 24 lets only microG's
 GmsCore spoof Google's signature (`MicrogUtils`). SafetyNet and DroidGuard are on from the start
 (`patches/vendor/partner_gms/0001`): with them off, YouTube's playback check failed and videos stopped after
-60 seconds.
+60 seconds. Passkeys on another device (QR code and Bluetooth) work: the framework overlay names Google Play
+services' `RemoteService` as Credential Manager's hybrid service (microG declares one with the same name), #91.
 
 **Google apps edition.** A builder with the files can build with Google's apps instead: the optional,
 local-only `vendor/gbos-local` (made by the builder from a GoogleBook OS image they own, never published)
@@ -1026,7 +1126,8 @@ Super GRUB2 and the like) pass `iso-scan/filename=${iso_path}` instead, naming t
 
 ## Screenshots
 
-Taken in QEMU/KVM at 1920x1080 from the live ISO.
+Taken in QEMU/KVM at 1920x1080: the boot log, panic and first boot from the live ISO; the desktop, app list and login
+screen from a system installed and updated to 20261203-1052, in Brazilian Portuguese.
 
 ![Boot log with the live logcat.](docs/screenshots/01-bootlog.png)
 
@@ -1040,9 +1141,13 @@ The kernel panic screen (a panic asked for with SysRq).
 
 First boot.
 
-![Desktop after setup.](docs/screenshots/03-desktop.png)
+![Desktop.](docs/screenshots/03-desktop.png)
 
-Desktop after setup.
+The desktop.
+
+![App list.](docs/screenshots/04-apps.png)
+
+The app list, from the search button of the task bar.
 
 ![Login screen of an installed system.](docs/screenshots/08-login.png)
 
@@ -1070,11 +1175,13 @@ license (see Credits).
 - [mokutil](https://github.com/lcp/mokutil): the reference for queuing a key (MokNew/MokAuth) that pc-installd follows.
 - [GNU xorriso](https://www.gnu.org/software/xorriso/), [mtools](https://www.gnu.org/software/mtools/) and [OpenSSL](https://www.openssl.org): the hybrid ISO, its EFI partition and the key pair.
 - [EDK II](https://github.com/tianocore/edk2) (OVMF) and [QEMU](https://www.qemu.org): the Secure Boot test.
+- [libmbim](https://gitlab.freedesktop.org/mobile-broadband/libmbim), [libqmi](https://gitlab.freedesktop.org/mobile-broadband/libqmi) and [ModemManager](https://www.freedesktop.org/wiki/Software/ModemManager/): read for the MBIM and QMI message layouts (the UUID of the QMI service, the LOC service's messages) that `modem/` implements with its own code; nothing is copied from them.
 - The boot log comes from Mateus Seiboth's (me) projector boot log, [hy300-rk3566/android/bootlog](https://github.com/mateusseiboth/hy300-rk3566/tree/main/android/bootlog): its log model, stages and look, ported here to its native version.
   - Logo: capybara artwork by Mateus Seiboth (me).
   - `bootlog/font/` holds glyph strips rasterized from AOSP's DroidSansMono (`frameworks/base/data/fonts`, Apache License 2.0, `bootlog/font/NOTICE`).
 - [linux-surface](https://github.com/linux-surface/linux-surface): the Microsoft Surface kernel patches (touch screens, Wi-Fi quirks, Surface Aggregator and more), applied from our fork [mateusseiboth/linux-surface](https://github.com/mateusseiboth/linux-surface).
   - [iptsd](https://github.com/linux-surface/iptsd): the touch screen and pen daemon (all its touch processing), built for Android from our fork [mateusseiboth/iptsd](https://github.com/mateusseiboth/iptsd), whose port is by Mateus Seiboth (me).
+- [broadcom-wl-linux-mainline](https://github.com/joanbm/broadcom-wl-linux-mainline) by joanbm: the patches that keep Broadcom's `wl` (broadcom-sta, 6.30.223.271) building on current kernels, used from our fork [mateusseiboth/broadcom-wl-linux-mainline](https://github.com/mateusseiboth/broadcom-wl-linux-mainline) (the PCI ids and `wlan0`). The driver and its binary are Broadcom's, under Broadcom's license.
 - [Mesa](https://mesa3d.org), [minigbm](https://chromium.googlesource.com/chromiumos/platform/minigbm) (ChromiumOS), [drm_hwcomposer](https://gitlab.freedesktop.org/drm/hwcomposer), [linux-firmware](https://gitlab.com/kernel-firmware/linux-firmware), the [Linux kernel](https://kernel.org) and [Fedora](https://fedoraproject.org)'s kernel configuration, used as the base of `kernel/fedora-7.2.config`.
 
 Thanks to everyone behind these projects. Files taken from them keep their original licenses and copyright notices.

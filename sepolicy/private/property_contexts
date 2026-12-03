@@ -8,3 +8,7 @@ persist.sys.pc.power.pl1_ac u:object_r:pc_power_settings_prop:s0 exact int
 persist.sys.pc.power.pl1_battery u:object_r:pc_power_settings_prop:s0 exact int
 persist.sys.pc.power.pl2_ac u:object_r:pc_power_settings_prop:s0 exact int
 persist.sys.pc.power.pl2_battery u:object_r:pc_power_settings_prop:s0 exact int
+
+# Mobile data settings, set by Settings and read by pc-modemd (device/pc/pc_x86_64/modem).
+persist.sys.pc.modem.enabled u:object_r:pc_modem_settings_prop:s0 exact bool
+persist.sys.pc.modem.apn u:object_r:pc_modem_settings_prop:s0 exact string

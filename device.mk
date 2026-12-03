@@ -99,6 +99,11 @@ PC_FIRMWARE_FILES := $(shell cd $(PC_FIRMWARE_DIR) 2>/dev/null && find . \( -typ
 PRODUCT_COPY_FILES += \
     $(foreach f,$(PC_FIRMWARE_FILES),$(PC_FIRMWARE_DIR)/$(f):$(TARGET_COPY_OUT_VENDOR)/firmware/$(f))
 
+# Broadcom's wl (kernel/build_wl.sh) comes with a license that has to accompany every copy of it.
+PC_KERNEL_OUT ?= out/kernel-pc
+PC_WL_LICENSE := $(firstword $(wildcard $(PC_KERNEL_OUT)/modules-install/lib/modules/*/extra/wl-LICENSE.txt))
+PRODUCT_COPY_FILES += $(if $(PC_WL_LICENSE),$(PC_WL_LICENSE):$(TARGET_COPY_OUT_VENDOR)/etc/licenses/broadcom-wl/LICENSE.txt)
+
 # A PC: device type, a pointer standing in for touch (faketouch: the Play Store hides nearly every app
 # from a device without it), Ethernet, USB host, freeform windows.
 PRODUCT_COPY_FILES += \
@@ -153,6 +158,16 @@ PRODUCT_PACKAGES += android.hardware.lights-service.pc
 # Auto-rotate on tablets and convertibles, the light sensor feeds adaptive brightness. A PC without
 # them lists no sensors, as before.
 PRODUCT_PACKAGES += android.hardware.sensors-service.pc
+
+# Mobile data and GPS of a laptop's built-in WWAN modem (modem/): pc-modemd owns the modem (MBIM data session,
+# GNSS engine), the GNSS HAL turns its NMEA into locations, PcModem gives Android the network on wwan0.
+# The GPS feature is declared for every PC: the HAL answers with no fix when there is no modem.
+PRODUCT_PACKAGES += \
+    pc-modemd \
+    android.hardware.gnss-service.pc \
+    PcModem
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.location.gps.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.location.gps.xml
 
 # Power (power/): profiles, device power saving on battery and the charge limit, our IPower. It
 # replaces AOSP's example APEX (com.android.hardware.power), whose IPower did nothing and whose

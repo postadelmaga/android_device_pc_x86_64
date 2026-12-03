@@ -1,0 +1,33 @@
+From: Mateus Seiboth (issue #59)
+Subject: [PATCH] ASoC: Intel: avs: a volume control starts at its maximum
+
+avs_control_load() seeds a control with the topology's maximum only when the
+control is marked inverted, so any other control starts at 0. For a volume
+that is a gain of zero: avs_peakvol_create() sends the stored value to the
+DSP when the path is built, and the module then outputs digital silence.
+
+The DMIC topology (dmic-tplg.bin) has one control, "DMIC Volume", with
+invert = 0, min = 0 and max = 0x7fffffff. The Acer Chromebook Spin 11 R751T
+(Reef) opens the DMIC PCM, its pointers advance at 48 kHz and every DAPM
+widget is on, yet every sample is -96 dB.
+
+Start a volume control at its maximum, inverted or not. Mute controls keep
+their behaviour.
+
+Reported in issue #59 of android_device_pc_x86_64.
+
+--- a/sound/soc/intel/avs/topology.c
++++ b/sound/soc/intel/avs/topology.c
+@@ -2192,7 +2192,11 @@
+ 		return ret;
+ 
+ 	mc->dobj.private = ctl_data;
+-	if (tmc->invert) {
++	/*
++	 * A volume that the topology does not mark as inverted would start at 0, which is a
++	 * gain of zero: the DMIC topology has such a control and its stream is all silence.
++	 */
++	if (tmc->invert || le32_to_cpu(hdr->ops.get) == AVS_CONTROL_OPS_VOLUME) {
+ 		ctl_data->values[0] = mc->max;
+ 		for (i = 1; i < mc->num_channels; i++)
+ 			ctl_data->values[i] = mc->max;

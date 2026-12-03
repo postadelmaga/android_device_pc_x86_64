@@ -1,0 +1,44 @@
+# pc-modemd (modem/): the daemon that owns a laptop's WWAN modem. It opens the MBIM node (/dev/cdc-wdmN) and
+# the modem's serial ports, puts the IP configuration on wwan0 and serves NMEA to the GNSS HAL.
+type pc_modemd, domain;
+type pc_modemd_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(pc_modemd)
+
+# /dev/cdc-wdmN and /dev/wwanNmbimN, atN, nmeaN (the kernel's wwan class), and the daemon's socket (init makes it).
+type pc_modem_device, dev_type;
+type pc_modemd_socket, file_type;
+
+allow pc_modemd device:dir search;
+allow pc_modemd pc_modem_device:chr_file rw_file_perms;
+# Serial ports of the modem: AT, NMEA and diagnostics.
+allow pc_modemd usb_serial_device:chr_file rw_file_perms;
+# IOCTL_WDM_MAX_COMMAND on the MBIM node, and the termios calls that put a serial port in raw mode.
+allowxperm pc_modemd pc_modem_device:chr_file ioctl 0x48a0;
+allowxperm pc_modemd usb_serial_device:chr_file ioctl { TCGETS TCSETS TCSETSW TCSETSF TCFLSH FIONREAD TIOCMGET };
+
+# Finding the modem: /sys/bus/usb/devices, /sys/class/wwan and /sys/class/net.
+r_dir_file(pc_modemd, sysfs)
+r_dir_file(pc_modemd, sysfs_usb)
+r_dir_file(pc_modemd, sysfs_net)
+
+# Addresses and the link state of wwan0 (rtnetlink).
+allow pc_modemd self:netlink_route_socket { create_socket_perms_no_ioctl nlmsg_read nlmsg_write };
+
+# The socket the GNSS HAL connects to: init creates it, the daemon accepts on it.
+allow pc_modemd pc_modemd_socket:unix_stream_socket { read write getattr getopt setopt shutdown listen accept };
+allow pc_modemd pc_modemd_socket:sock_file { read write getattr unlink };
+allow pc_modemd self:unix_stream_socket { create_stream_socket_perms };
+
+# Settings' choices in (mobile data on or off, the APN), the modem's state out.
+get_prop(pc_modemd, pc_modem_settings_prop)
+set_prop(pc_modemd, vendor_pc_modem_prop)
+
+# adb shell: pc-modemd --probe asks the running daemon for its report. Treble forbids a core domain (the
+# shell) from opening a vendor domain's socket unless the vendor domain is listed as a violator.
+typeattribute pc_modemd socket_between_core_and_vendor_violators;
+userdebug_or_eng(`
+  allow shell pc_modemd_exec:file rx_file_perms;
+  allow shell pc_modemd:unix_stream_socket connectto;
+  allow shell pc_modemd_socket:sock_file write;
+  allow shell socket_device:dir search;
+')

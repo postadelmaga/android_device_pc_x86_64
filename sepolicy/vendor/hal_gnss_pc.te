@@ -1,0 +1,12 @@
+# Our GNSS HAL (modem/gnss): turns the NMEA of pc-modemd into locations. It asks the daemon for the engine
+# through its socket.
+type hal_gnss_pc, domain;
+hal_server_domain(hal_gnss_pc, hal_gnss)
+
+type hal_gnss_pc_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(hal_gnss_pc)
+
+allow hal_gnss_pc socket_device:dir search;
+allow hal_gnss_pc pc_modemd_socket:sock_file write;
+allow hal_gnss_pc pc_modemd:unix_stream_socket connectto;
+allow hal_gnss_pc self:unix_stream_socket { create_stream_socket_perms };

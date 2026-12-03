@@ -3,6 +3,7 @@
 # This fork adds cachy.config (BORE, zram, BBR) and cachy-lto.config (ThinLTO; KERNEL_LTO=none skips it).
 #   device/pc/pc_x86_64/kernel/build_kernel.sh [config|all]   (run from the top of the Lineage tree)
 # Output: $KERNEL_OUT (out/kernel-pc): arch/x86/boot/bzImage and modules-install/lib/modules/<release>.
+# build_wl.sh adds Broadcom's wl to the modules (extra/wl.ko, signed the same way).
 # Modules are signed with the builder's Secure Boot key: $PC_SECUREBOOT_KEYS/pc-secureboot.pem
 # (secureboot/make_keys.sh); the build stops when it is missing. build_iso.py signs bzImage itself.
 set -euo pipefail
@@ -87,4 +88,7 @@ python3 "$HERE/kconfig.py" check "$OUT/signing.config" "$OUT/.config"
 env PATH="$CLANG:$PATH" "${MAKE[@]}" -j"$JOBS" bzImage modules
 rm -rf "$OUT/modules-install"
 env PATH="$CLANG:$PATH" "${MAKE[@]}" INSTALL_MOD_PATH="$OUT/modules-install" INSTALL_MOD_STRIP=1 modules_install >/dev/null
+# Broadcom's wl, out of tree (BCM4352, BCM4360 and the chips b43 has no firmware for): kernel/build_wl.sh.
+# KERNEL_WL=0 leaves it out (no network for its download, or no external/broadcom-wl).
+[[ ${KERNEL_WL:-1} == 0 ]] || "$HERE/build_wl.sh"
 echo "kernel: $OUT/arch/x86/boot/bzImage ($("${MAKE[@]}" -s kernelrelease))"

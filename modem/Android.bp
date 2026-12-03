@@ -1,0 +1,80 @@
+// A laptop's built-in WWAN modem (Dell DW5829e and the other Qualcomm X20/X55 MBIM modules, Sierra, Quectel):
+// LTE mobile data and GPS. See README.md, "Mobile data and GPS".
+//   pc-modemd                          root daemon: finds the modem, MBIM client, GNSS strategies, socket
+//   android.hardware.gnss-service.pc   the AIDL GNSS HAL; reads NMEA from the daemon's socket
+//   PcModem                            system app that gives Android the network on wwan0 (NetworkAgent)
+// common/ is plain C++ shared by the daemon and the HAL (and the only code with parsing worth checking
+// on a host compiler).
+
+cc_defaults {
+    name: "pc_modem_defaults",
+    vendor: true,
+    cpp_std: "c++20",
+    cflags: [
+        "-Wall",
+        "-Wextra",
+    ],
+}
+
+cc_library_static {
+    name: "libpcmodem_common",
+    defaults: ["pc_modem_defaults"],
+    srcs: [
+        "common/Mbim.cpp",
+        "common/Nmea.cpp",
+        "common/Qmi.cpp",
+    ],
+    export_include_dirs: ["common"],
+}
+
+cc_binary {
+    name: "pc-modemd",
+    defaults: ["pc_modem_defaults"],
+    srcs: ["daemon/*.cpp"],
+    local_include_dirs: ["daemon"],
+    static_libs: ["libpcmodem_common"],
+    shared_libs: [
+        "libbase",
+        "libcutils",
+        "liblog",
+    ],
+    init_rc: ["daemon/pc-modemd.rc"],
+}
+
+cc_binary {
+    name: "android.hardware.gnss-service.pc",
+    defaults: [
+        "pc_modem_defaults",
+        "gnss_use_latest_hal_aidl_ndk_shared",
+    ],
+    relative_install_path: "hw",
+    srcs: ["gnss/*.cpp"],
+    local_include_dirs: ["gnss"],
+    static_libs: ["libpcmodem_common"],
+    shared_libs: [
+        "libbase",
+        "libbinder_ndk",
+        "liblog",
+    ],
+    init_rc: ["gnss/gnss-pc.rc"],
+    vintf_fragments: ["gnss/gnss-pc.xml"],
+}
+
+android_app {
+    name: "PcModem",
+    srcs: ["app/src/**/*.java"],
+    resource_dirs: ["app/res"],
+    manifest: "app/AndroidManifest.xml",
+    platform_apis: true,
+    certificate: "platform",
+    privileged: true,
+    system_ext_specific: true,
+    required: ["privapp-permissions-pcmodem.xml"],
+}
+
+prebuilt_etc {
+    name: "privapp-permissions-pcmodem.xml",
+    src: "app/privapp-permissions-pcmodem.xml",
+    sub_dir: "permissions",
+    system_ext_specific: true,
+}

@@ -1,0 +1,8 @@
+# The modem daemon: root, because it owns /dev/cdc-wdmN and the modem's serial ports and puts addresses on
+# wwan0. The GNSS HAL (user system) connects to the socket. With no WWAN modem it only looks for one
+# every few seconds.
+service pc-modemd /vendor/bin/pc-modemd
+    class late_start
+    user root
+    group root system
+    socket pc_modemd stream 0660 root system

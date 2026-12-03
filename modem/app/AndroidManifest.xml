@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The system uid and persistent: it runs from boot, reads what pc-modemd publishes (vendor.pc.modem.*) and
+     gives Android the modem's network (a NetworkAgent on wwan0). No activity: Settings has the page. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.lineageos.pcmodem"
+    android:sharedUserId="android.uid.system">
+
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Privileged permissions, listed in privapp-permissions-pcmodem.xml. -->
+    <uses-permission android:name="android.permission.NETWORK_FACTORY" />
+    <uses-permission android:name="android.permission.NETWORK_SETTINGS" />
+
+    <application
+        android:name=".ModemApp"
+        android:label="@string/app_name"
+        android:persistent="true"
+        android:directBootAware="true"
+        android:defaultToDeviceProtectedStorage="true" />
+</manifest>

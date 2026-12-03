@@ -1,0 +1,6 @@
+# The GNSS HAL asks pc-modemd for the engine (its socket is group system).
+service vendor.gnss-pc /vendor/bin/hw/android.hardware.gnss-service.pc
+    class hal
+    user system
+    group system
+    shutdown critical

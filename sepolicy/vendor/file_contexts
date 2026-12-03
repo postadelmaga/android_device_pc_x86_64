@@ -34,5 +34,12 @@
 # Sensors HAL (sensors/).
 /(vendor|system/vendor)/bin/hw/android\.hardware\.sensors-service\.pc u:object_r:hal_sensors_pc_exec:s0
 
+# Mobile data and GPS (modem/): the daemon, the GNSS HAL, and the nodes the daemon opens.
+/(vendor|system/vendor)/bin/pc-modemd u:object_r:pc_modemd_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.gnss-service\.pc u:object_r:hal_gnss_pc_exec:s0
+/dev/socket/pc_modemd u:object_r:pc_modemd_socket:s0
+/dev/cdc-wdm[0-9]+ u:object_r:pc_modem_device:s0
+/dev/wwan[0-9]+(mbim|qmi|at|nmea)[0-9]+ u:object_r:pc_modem_device:s0
+
 # zram swap (this fork: rootdir/fstab.zram), which init turns on with swapon_all.
 /dev/block/zram0 u:object_r:swap_block_device:s0

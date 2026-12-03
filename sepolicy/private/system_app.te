@@ -1,2 +1,4 @@
 # Settings > System > Power: the power profile and the charge limit for the Power HAL.
 set_prop(system_app, pc_power_settings_prop)
+# Settings > Network & internet > Mobile data: the switch and the APN for pc-modemd.
+set_prop(system_app, pc_modem_settings_prop)

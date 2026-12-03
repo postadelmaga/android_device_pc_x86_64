@@ -4,6 +4,8 @@ on early-init
     # init.rc clears the kernel's module loader; drivers that load helpers by name need it back
     # (iwlwifi's iwlmvm, which makes wlan0, and Intel sound's machine drivers).
     write /proc/sys/kernel/modprobe /vendor/bin/pc-modprobe.sh
+    # Prevent Ctrl+Alt+Delete from triggering an immediate ungraceful kernel reboot.
+    write /proc/sys/kernel/ctrl-alt-del 0
     # Screen density: without it SurfaceFlinger falls back to a TV's (213), and a 1080p laptop screen
     # shows everything a third bigger. 160 draws a PC's pixels 1:1; androidboot.lcd_density=N on the
     # kernel command line picks another, and Settings > Display size still scales from it.

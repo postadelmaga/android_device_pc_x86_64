@@ -13,7 +13,9 @@ sgdisk -o -n 1:2048:+512M -t 1:ef00 -c 1:EFI -n 2:0:0 -t 2:8300 -c 2:LINEAGE "$R
 read -r esp_start esp_end < <(sgdisk -i 1 "$RAW" | awk '/First sector/{f=$3} /Last sector/{l=$3} END{print f, l}')
 read -r data_start data_end < <(sgdisk -i 2 "$RAW" | awk '/First sector/{f=$3} /Last sector/{l=$3} END{print f, l}')
 
-mkfs.fat -F 32 -n EFI --offset="$esp_start" "$RAW" $(( (esp_end - esp_start + 1) / 2 )) >/dev/null
+# 4 KiB clusters: mkfs.fat sizes them by the whole disk file, and 8 KiB on 512 MiB gives fewer than 65525 clusters,
+# a FAT16 by the spec: OVMF did not read it ("Not Found" for every loader) although Linux did.
+mkfs.fat -F 32 -s 8 -S 512 -n EFI --offset="$esp_start" "$RAW" $(( (esp_end - esp_start + 1) / 2 )) >/dev/null
 mke2fs -q -t ext4 -L LINEAGE -E offset=$(( data_start * 512 )) "$RAW" $(( (data_end - data_start + 1) / 2 ))K
 
 qemu-img convert -O qcow2 "$RAW" "$OUT"
