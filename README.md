@@ -32,6 +32,33 @@ The kernel patches apply on 7.2.15 in `build_kernel.sh`'s order (ours, these, li
 patched files build with clang. **System updates** still reads upstream's update list: a whole update
 from it would bring back upstream's kernel and system.
 
+### An ISO without building Android
+
+The kernel builds on any Linux machine (an ARM one too, cross-compiling), without the Android tree; then
+`iso/remaster_iso.py` puts it into an official ISO. It does not need root.
+
+```sh
+# the tree build_kernel.sh expects: kernel/pc (linux-7.2.15 as a git repository),
+# kernel/configs/b/android-6.12/android-base.config, external/linux-surface/patches/7.2, this repository
+# in device/pc/pc_x86_64. On aarch64, also ARCH=x86_64 KERNEL_CLANG=/usr/bin (Debian's clang 18 does).
+PC_SECUREBOOT_KEYS=~/keys device/pc/pc_x86_64/kernel/build_kernel.sh all
+sbsign --key ~/keys/pc-secureboot.key --cert ~/keys/pc-secureboot.crt \
+    --output bzImage.signed out/kernel-pc/arch/x86/boot/bzImage
+device/pc/pc_x86_64/iso/remaster_iso.py lineage-pc-gapps-20261128-1800.iso lineage-pc-cachy.iso \
+    --kernel bzImage.signed --key ~/keys/pc-secureboot.der \
+    --modules out/kernel-pc/modules-install/lib/modules/7.2.15-lineage-pc-cachy
+```
+
+It replaces the kernel and the modules in `system.img` (which must match the kernel), adds the zram and
+BBR files above, and keeps the rest: boot records, volume name, date and UUID, GRUB and its menu. The
+module indexes it writes are byte for byte those of the Android build: run on the official kernel's own
+modules, it gives back the official `modules.dep`, `.alias`, `.softdep` and `.load`.
+
+With Secure Boot on, GRUB is still upstream's: enroll both `ENROLL_THIS_KEY_IN_MOKMANAGER.der`
+(upstream's, for GRUB) and `ENROLL_THIS_KEY_TOO_cachy_kernel.der` (yours, for the kernel) in MokManager;
+`SECURE_BOOT.txt` on the stick says so. A system installed from this ISO still accepts upstream's whole updates,
+which put upstream's kernel back.
+
 ### Changes from upstream
 
 Every file this fork adds or changes; the rest of the tree is upstream's as it is.
@@ -63,6 +90,13 @@ Every file this fork adds or changes; the rest of the tree is upstream's as it i
 - `device.mk`: one line at the end inherits `cachy.mk`. `fstab.pc` and `init.pc.rc` are not changed.
 - `sepolicy/vendor/file_contexts`: `/dev/block/zram0` is a `swap_block_device`, which init may swap on.
 - `rootdir/test_cachy.py` (new): the zram entry, how init turns it on, the BBR switch, the install paths.
+
+**ISO**
+
+- `iso/remaster_iso.py` (new): an official ISO with this kernel, its modules and the files above
+  ([An ISO without building Android](#an-iso-without-building-android)).
+- `iso/test_remaster_iso.py` (new): the module indexes, the room in `system.img`, the debugfs edits
+  (owner, mode, SELinux label; a failed command stops it), the key on the EFI image.
 
 **Sources**
 
