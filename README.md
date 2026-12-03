@@ -32,6 +32,44 @@ The kernel patches apply on 7.2.15 in `build_kernel.sh`'s order (ours, these, li
 patched files build with clang. **System updates** still reads upstream's update list: a whole update
 from it would bring back upstream's kernel and system.
 
+### Changes from upstream
+
+Every file this fork adds or changes; the rest of the tree is upstream's as it is.
+
+**Kernel**
+
+- `kernel/patches/0100-sched-BORE-burst-oriented-response-enhancer.patch` (new): the BORE scheduler,
+  CachyOS's [7.2/sched/0001-bore.patch](https://github.com/CachyOS/kernel-patches/blob/master/7.2/sched/0001-bore.patch)
+  for a vanilla kernel, unchanged under a header that says where it comes from.
+- `kernel/patches/0101-cpufreq-amd-pstate-per-core-EPP-boost.patch` (new): the five commits of CachyOS's
+  `7.2/amd-pstate` branch that 7.2.15 lacks (per-core EPP boost, EPP cache fixes, their documentation), as
+  one diff; the branch's six other commits are already in 7.2.15.
+- `kernel/patches/0102-mm-mglru-promote-mapped-executable-folios.patch` (new): three commits of CachyOS's
+  `7.2/fixes` branch, as one diff: MGLRU keeps executable pages after their first use, as the classic LRU does.
+- `kernel/cachy.config` (new): `CONFIG_SCHED_BORE=y`; `CONFIG_ZRAM=y` with zstd as its default
+  compressor; `CONFIG_TCP_CONG_BBR=y` (cubic stays the default).
+- `kernel/cachy-lto.config` (new): `CONFIG_LTO_CLANG_THIN=y`.
+- `kernel/build_kernel.sh`: merges `cachy.config` and `cachy-lto.config` after `pc.config` and checks them
+  after `olddefconfig`; `KERNEL_LTO=none` leaves ThinLTO out; `LOCALVERSION=-cachy` names the release.
+- `kernel/test_cachy.py` (new): the fragments' options, nothing that would tie the kernel to newer CPUs,
+  no clash with `pc.config`, the order of the merge and of the patches.
+
+**Android**
+
+- `rootdir/fstab.zram` (new): `/dev/block/zram0` as swap, `zramsize=50%`.
+- `rootdir/init.pc.cachy.rc` (new): `swapon_all /vendor/etc/fstab.zram` on `late-fs`;
+  `persist.vendor.pc.tcp_bbr` `1`/`0` switches `tcp_congestion_control` between `bbr` and `cubic`.
+- `cachy.mk` (new): installs both, in `/vendor/etc` and `/vendor/etc/init`.
+- `device.mk`: one line at the end inherits `cachy.mk`. `fstab.pc` and `init.pc.rc` are not changed.
+- `sepolicy/vendor/file_contexts`: `/dev/block/zram0` is a `swap_block_device`, which init may swap on.
+- `rootdir/test_cachy.py` (new): the zram entry, how init turns it on, the BBR switch, the install paths.
+
+**Sources**
+
+- `local_manifest.xml`: a `fork` remote; `device/pc/pc_x86_64` comes from this fork's `lineage-24.0-cachy`.
+- `README.md`: this section, and [Sources](#sources) downloads this fork's manifest.
+- `test_local_manifest.py`: the manifest's address in the README is this fork's.
+
 ## Status
 
 | Part | State |
