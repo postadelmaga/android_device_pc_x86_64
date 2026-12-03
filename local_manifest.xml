@@ -3,6 +3,8 @@
 <manifest>
   <remote name="pc" fetch="https://github.com/mateusseiboth" />
   <remote name="microg" fetch="https://github.com/lineageos4microg" />
+  <!-- This fork (CachyOS-style kernel and tuning): the device tree comes from it. -->
+  <remote name="fork" fetch="https://github.com/postadelmaga" />
 
   <!-- drm_hwcomposer that opens every DRM card that exists (UEFI: simpledrm was card0, the GPU is card1). -->
   <remove-project name="platform/external/drm_hwcomposer" />
@@ -61,7 +63,7 @@
   <remove-project name="LineageOS/android_packages_apps_SetupWizard" />
   <project path="packages/apps/SetupWizard" name="android_packages_apps_SetupWizard" remote="pc" revision="pc" />
 
-  <project path="device/pc/pc_x86_64" name="android_device_pc_x86_64" remote="pc" revision="lineage-24.0" />
+  <project path="device/pc/pc_x86_64" name="android_device_pc_x86_64" remote="fork" revision="lineage-24.0-cachy" />
   <!-- microG (open source, in the public build): GmsCore, GsfProxy, FakeStore and F-Droid; its
        vendorsetup.sh downloads the APKs and checks their signatures. -->
   <project path="vendor/partner_gms" name="android_vendor_partner_gms" remote="microg" revision="master" />

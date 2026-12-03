@@ -3,6 +3,35 @@
 Device tree for `lineage_pc_x86_64`: LineageOS (Android 17) on ordinary PCs, installed into a folder on
 an existing partition and booted through GRUB, in the spirit of Android-x86 and BlissOS.
 
+## This fork: CachyOS-style kernel
+
+Branch `lineage-24.0-cachy` of [postadelmaga/android_device_pc_x86_64](https://github.com/postadelmaga/android_device_pc_x86_64),
+on top of [mateusseiboth/android_device_pc_x86_64](https://github.com/mateusseiboth/android_device_pc_x86_64).
+The same upstream 7.2 kernel with Fedora's config, plus a few pieces of CachyOS chosen for speed that
+costs no hardware: the kernel still starts on every x86_64 PC the upstream tree supports. Everything
+lives in its own files, so the fork rebases on upstream with few conflicts.
+
+| What | Where | Off switch, for an A/B |
+|---|---|---|
+| BORE scheduler: short bursts (app UI threads, input) ahead of long CPU hogs (dex2oat, Linux containers) | `kernel/patches/0100`, `CONFIG_SCHED_BORE` | `sysctl kernel.sched_bore=0` (as root) |
+| amd-pstate per-core EPP boost (Ryzen, active mode) and EPP cache fixes; the Power HAL's profiles still set the EPP | `kernel/patches/0101` | off by default: `amd_pstate.epp_boost=1` or `echo 1 > /sys/module/amd_pstate/parameters/epp_boost` turns it on |
+| MGLRU keeps the code pages of running programs after their first use | `kernel/patches/0102` | none (kernel change) |
+| zram swap, half the RAM, zstd: more apps stay cached before lmkd kills one | `kernel/cachy.config`, `rootdir/fstab.zram`, `rootdir/init.pc.cachy.rc` | `swapoff /dev/block/zram0` (as root) |
+| TCP BBR (upstream v1) instead of cubic, opt-in | `kernel/cachy.config`, `rootdir/init.pc.cachy.rc` | off by default: `setprop persist.vendor.pc.tcp_bbr 1`, `0` goes back |
+| Clang ThinLTO | `kernel/cachy-lto.config` | `KERNEL_LTO=none build_kernel.sh` |
+
+The kernel's release ends in `-lineage-pc-cachy` (Settings > About, `uname -r`). Already in upstream's
+config, so nothing to add: 1000 Hz, full preemption, MGLRU on, amd-pstate in EPP mode, schedutil.
+Left out on purpose: x86-64-v3 or `-march=native` (no AVX2 on Celeron N4000/N4100, Sandy and Ivy
+Bridge, AMD Jaguar, all in [Tested devices](#tested-devices): the kernel would not start there), `-O3`,
+CachyOS's single-runqueue cgroup scheduling (Android ranks apps through cgroup CPU weights), and the
+Clear Linux patches (no longer maintained). `kernel/test_cachy.py` and `rootdir/test_cachy.py` hold
+these rules.
+
+The kernel patches apply on 7.2.15 in `build_kernel.sh`'s order (ours, these, linux-surface) and the
+patched files build with clang. **System updates** still reads upstream's update list: a whole update
+from it would bring back upstream's kernel and system.
+
 ## Status
 
 | Part | State |
@@ -32,7 +61,7 @@ Sync LineageOS 24.0 with the projects of LineageOS for PCs on top. They are list
 ```sh
 repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 mkdir -p .repo/local_manifests
-curl -o .repo/local_manifests/pc.xml https://raw.githubusercontent.com/mateusseiboth/android_device_pc_x86_64/lineage-24.0/local_manifest.xml
+curl -o .repo/local_manifests/pc.xml https://raw.githubusercontent.com/postadelmaga/android_device_pc_x86_64/lineage-24.0-cachy/local_manifest.xml
 repo sync
 device/pc/pc_x86_64/patches/apply.sh
 ```

@@ -7,7 +7,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = ET.parse(HERE / "local_manifest.xml").getroot()
-RAW = "https://raw.githubusercontent.com/mateusseiboth/android_device_pc_x86_64/lineage-24.0/local_manifest.xml"
+RAW = "https://raw.githubusercontent.com/postadelmaga/android_device_pc_x86_64/lineage-24.0-cachy/local_manifest.xml"
 
 
 class LocalManifestTest(unittest.TestCase):
