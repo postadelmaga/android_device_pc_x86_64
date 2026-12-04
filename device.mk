@@ -77,6 +77,8 @@ PRODUCT_COPY_FILES += \
     device/pc/pc_x86_64/rootdir/init.pc.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.pc.rc \
     device/pc/pc_x86_64/rootdir/pc-bootlog.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-bootlog.sh \
     device/pc/pc_x86_64/rootdir/fstab.pc:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.pc \
+    device/pc/pc_x86_64/rootdir/fstab.zram:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.zram \
+    device/pc/pc_x86_64/rootdir/init.pc.tuning.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.pc.tuning.rc \
     device/pc/pc_x86_64/rootdir/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc \
     device/pc/pc_x86_64/rootdir/pc-modprobe.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-modprobe.sh \
     device/pc/pc_x86_64/rootdir/pc-drivers.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-drivers.sh \
@@ -324,5 +326,3 @@ $(call inherit-product-if-exists, vendor/capivapp/capivapp.mk)
 # (PC_CHROMIUM_CERT), the build keeps Jelly.
 $(call inherit-product, device/pc/pc_x86_64/browser/chromium.mk)
 
-# This fork's additions (CachyOS-style tuning): zram swap and opt-in TCP BBR (cachy.mk).
-$(call inherit-product, device/pc/pc_x86_64/cachy.mk)

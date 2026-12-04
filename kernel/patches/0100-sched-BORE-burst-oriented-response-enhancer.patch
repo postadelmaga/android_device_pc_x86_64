@@ -6,7 +6,7 @@ Source: https://raw.githubusercontent.com/cachyos/kernel-patches/master/7.2/sche
 EEVDF with a burst score per task: a task that runs in short bursts (an app's UI thread, input) keeps
 its place ahead of one that holds the CPU for long stretches (dex2oat, a build in a Linux container).
 SurfaceFlinger's main thread is SCHED_FIFO and does not go through it. CONFIG_SCHED_BORE
-(kernel/cachy.config); sysctl kernel.sched_bore=0 turns it off at run time, for an A/B on one kernel.
+(kernel/config.d/bore.config); sysctl kernel.sched_bore=0 turns it off at run time, for an A/B on one kernel.
 
 From 114fd3838e7a91aee0f4cabbd35c33c80effea4d Mon Sep 17 00:00:00 2001
 From: Piotr Gorski <lucjan.lucjanov@gmail.com>

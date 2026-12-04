@@ -41,5 +41,5 @@
 /dev/cdc-wdm[0-9]+ u:object_r:pc_modem_device:s0
 /dev/wwan[0-9]+(mbim|qmi|at|nmea)[0-9]+ u:object_r:pc_modem_device:s0
 
-# zram swap (this fork: rootdir/fstab.zram), which init turns on with swapon_all.
+# zram swap (rootdir/fstab.zram), which init turns on with swapon_all.
 /dev/block/zram0 u:object_r:swap_block_device:s0

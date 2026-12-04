@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from remaster_iso import (ANDROID_MODULES, FOLDER, INSTALLER_BUFFER, KERNEL_KEY, KEY_NOTE, RESERVE, ZRAM_CONTEXT,
-                          absolute_dep, add_kernel_key, debugfs_commands, debugfs_script, flat_modules, grown_size,
-                          list_dir, load_order, on_disk, put_file_commands, with_zram_context)
+from remaster_iso import (ANDROID_MODULES, FOLDER, INSTALLER_BUFFER, KERNEL_KEY, KEY_NOTE, RESERVE, absolute_dep,
+                          add_kernel_key, debugfs_commands, debugfs_script, flat_modules, grown_size, list_dir,
+                          load_order, on_disk, put_file_commands)
 
 
 class ModulesTest(unittest.TestCase):
@@ -49,26 +49,13 @@ class SpaceTest(unittest.TestCase):
 
 
 class SystemImageTest(unittest.TestCase):
-    LABELS = {'u:object_r:vendor_file:s0': Path('/w/l1'), 'u:object_r:vendor_configs_file:s0': Path('/w/l2')}
-
-    def test_zram_context_goes_in_once(self):
-        text = with_zram_context('/x u:object_r:y:s0\n')
-        self.assertTrue(text.endswith(ZRAM_CONTEXT + '\n'))
-        self.assertIsNone(with_zram_context(text))
-
-    def test_official_modules_go_before_ours_come(self):
+    def test_official_modules_go_before_the_new_ones_come(self):
         cmds = debugfs_commands({'old.ko': 1, 'modules.dep': 1}, {'new.ko': Path('/w/new.ko')},
-                                {'modules.dep': Path('/w/modules.dep')}, [], set(), None, self.LABELS)
+                                {'modules.dep': Path('/w/modules.dep')}, Path('/w/l1'))
         writes = [i for i, c in enumerate(cmds) if c.startswith('write ')]
         removes = [i for i, c in enumerate(cmds) if c.startswith('rm ')]
         self.assertLess(max(removes), min(writes))
         self.assertIn('ea_set -f /w/l1 /system/vendor/lib/modules/new.ko security.selinux', cmds)
-
-    def test_a_file_already_there_is_replaced(self):
-        dest = '/system/vendor/etc/fstab.zram'
-        cmds = debugfs_commands({}, {}, {}, [(Path('/w/fstab.zram'), dest)], {dest}, None, self.LABELS)
-        self.assertEqual(cmds[0], f'rm {dest}')
-        self.assertIn(f'ea_set -f /w/l2 {dest} security.selinux', cmds)
 
     @unittest.skipUnless(shutil.which('mke2fs') and shutil.which('debugfs'), 'needs e2fsprogs')
     def test_debugfs_writes_owner_mode_and_label_and_stops_on_a_failed_command(self):

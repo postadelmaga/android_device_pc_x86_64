@@ -3,152 +3,39 @@
 Device tree for `lineage_pc_x86_64`: LineageOS (Android 17) on ordinary PCs, installed into a folder on
 an existing partition and booted through GRUB, in the spirit of Android-x86 and BlissOS.
 
-## This fork: CachyOS-style kernel
+## This fork
 
-Branch `lineage-24.0-cachy` of [postadelmaga/android_device_pc_x86_64](https://github.com/postadelmaga/android_device_pc_x86_64),
-on top of [mateusseiboth/android_device_pc_x86_64](https://github.com/mateusseiboth/android_device_pc_x86_64).
-The same upstream 7.2 kernel with Fedora's config, plus a few pieces of CachyOS chosen for speed that
-costs no hardware: the kernel still starts on every x86_64 PC the upstream tree supports. Everything
-lives in its own files, so the fork rebases on upstream with few conflicts.
+Branch `lineage-24.0-cachy` of [postadelmaga/android_device_pc_x86_64](https://github.com/postadelmaga/android_device_pc_x86_64).
+Its CachyOS pieces are upstream since release 20261203-2145: BORE, zram with zstd, the MGLRU change, BBR as
+opt-in and the amd-pstate fixes (#108 to #111), and `iso/remaster_iso.py` (#112). ThinLTO was left out. The
+branch is now upstream's tree as it is, plus `bench/`, and is where the next pull requests are prepared.
+Its old `cachy-*` releases are superseded by upstream's ISOs.
 
-| What | Where | Off switch, for an A/B |
-|---|---|---|
-| BORE scheduler: short bursts (app UI threads, input) ahead of long CPU hogs (dex2oat, Linux containers) | `kernel/patches/0100`, `CONFIG_SCHED_BORE` | `sysctl kernel.sched_bore=0` (as root) |
-| amd-pstate per-core EPP boost (Ryzen, active mode) and EPP cache fixes; the Power HAL's profiles still set the EPP | `kernel/patches/0101` | off by default: `amd_pstate.epp_boost=1` or `echo 1 > /sys/module/amd_pstate/parameters/epp_boost` turns it on |
-| MGLRU keeps the code pages of running programs after their first use | `kernel/patches/0102` | none (kernel change) |
-| zram swap, half the RAM, zstd: more apps stay cached before lmkd kills one | `kernel/cachy.config`, `rootdir/fstab.zram`, `rootdir/init.pc.cachy.rc` | `swapoff /dev/block/zram0` (as root) |
-| TCP BBR (upstream v1) instead of cubic, opt-in | `kernel/cachy.config`, `rootdir/init.pc.cachy.rc` | off by default: `setprop persist.vendor.pc.tcp_bbr 1`, `0` goes back |
-| Clang ThinLTO | `kernel/cachy-lto.config` | `KERNEL_LTO=none build_kernel.sh` |
+### Measuring on a real PC
 
-The kernel's release ends in `-lineage-pc-cachy` (Settings > About, `uname -r`). Already in upstream's
-config, so nothing to add: 1000 Hz, full preemption, MGLRU on, amd-pstate in EPP mode, schedutil.
-Left out on purpose: x86-64-v3 or `-march=native` (no AVX2 on Celeron N4000/N4100, Sandy and Ivy
-Bridge, AMD Jaguar, all in [Tested devices](#tested-devices): the kernel would not start there), `-O3`,
-CachyOS's single-runqueue cgroup scheduling (Android ranks apps through cgroup CPU weights), and the
-Clear Linux patches (no longer maintained). `kernel/test_cachy.py` and `rootdir/test_cachy.py` hold
-these rules.
-
-The kernel patches apply on 7.2.15 in `build_kernel.sh`'s order (ours, these, linux-surface) and the
-patched files build with clang. **System updates** still reads upstream's update list: a whole update
-from it would bring back upstream's kernel and system.
-
-### Download
-
-[Releases](https://github.com/postadelmaga/android_device_pc_x86_64/releases) of this fork: upstream's
-ISO with this kernel (the ISO itself is on SourceForge, linked from the release, as it is over GitHub's
-2 GiB per file), and beside it the signed kernel, the modules, the kernel's config, its source as one
-patch on [linux-7.2.15](https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.2.15.tar.xz), the key for
-MokManager and their SHA256SUMS. These are not upstream's builds: report problems with them here, not
-upstream.
-
-Checked so far in QEMU/KVM (UEFI and GRUB from the ISO, OVMF, virgl): Android finishes booting, BORE and
-the zram swap are on, every module loads without a version or signature error, no kernel warning. Boot
-times in a VM swing with the host's disk cache and say nothing about the kernel; speed is still to be
-measured on real hardware.
-
-### Measuring it
-
-A VM says nothing about speed (its boot times follow the host's disk cache), so `bench/pc_bench.py`
-measures on a real PC, from another computer over adb:
+A VM says nothing about speed: its boot times follow the host's disk cache. `bench/pc_bench.py` measures
+on a real PC, from another computer over adb:
 
 - `sched`: how late a short periodic burst wakes up (`bench/schedlat.c`), idle and with two spinning
-  threads per CPU: what BORE is for.
-- `start`, `jank`: app starts and scrolling frame times, idle and under the same load.
-- `mem`: after opening apps, `bench/memhog.c` takes 60% of the RAM; how many apps survive and how they
-  start again: what zram is for.
+  threads per CPU.
+- `start`: process-cold app starts, idle and under the same load.
+- `jank`: frame times while scrolling Settings, opened full screen and swiped inside its list, idle and
+  under the same load.
+- `mem`: after opening apps, `bench/memhog.c` takes 60% of the RAM. Then it counts how many apps survive
+  and how they start again.
+- Around every test: the CPU's temperature at its start and end, and its thermal throttle events (a
+  small PC that heats up gets slower from one series to the next).
 
-Each piece is switched on the same boot, so nothing else changes (`--conditions bore1,bore0`,
-`zram1,zram0`; root from Settings > System > Root access). Upstream's kernel against this one: both ISOs
-on one Ventoy stick, named `…_VTGRUB2.iso` (in Ventoy's normal mode pc-init takes the first `LINEAGE_PC`
-ISO it finds, which may be the other one), started with the persistent entry so both use the same
-`LineageOS/userdata.img`, one `--label` each.
-
-```sh
-bench/pc_bench.py check -s 192.168.1.50:5555     # adb over the network; allow the computer and root on screen
-bench/pc_bench.py run -s 192.168.1.50:5555 --label cachy --conditions bore1,bore0 --out bore.csv
-bench/pc_bench.py run -s 192.168.1.50:5555 --label cachy --conditions zram1,zram0 --tests mem --out zram.csv
-bench/pc_bench.py summary bore.csv               # medians per condition, as a Markdown table
-```
-
-### An ISO without building Android
-
-The kernel builds on any Linux machine (an ARM one too, cross-compiling), without the Android tree; then
-`iso/remaster_iso.py` puts it into an official ISO. It does not need root.
+Conditions switched on the same boot, in turn from run to run (`bench/pc_bench.py run --help`), need root:
+Settings > System > Root access. On a Ventoy stick keep one `LINEAGE_PC` ISO visible: pc-init takes the
+first one it finds.
 
 ```sh
-# the tree build_kernel.sh expects: kernel/pc (linux-7.2.15 as a git repository),
-# kernel/configs/b/android-6.12/android-base.config, external/linux-surface/patches/7.2, this repository
-# in device/pc/pc_x86_64. On aarch64, also ARCH=x86_64 KERNEL_CLANG=/usr/bin (Debian's clang 18 does).
-PC_SECUREBOOT_KEYS=~/keys device/pc/pc_x86_64/kernel/build_kernel.sh all
-sbsign --key ~/keys/pc-secureboot.key --cert ~/keys/pc-secureboot.crt \
-    --output bzImage.signed out/kernel-pc/arch/x86/boot/bzImage
-device/pc/pc_x86_64/iso/remaster_iso.py lineage-pc-gapps-20261128-1800.iso lineage-pc-cachy.iso \
-    --kernel bzImage.signed --key ~/keys/pc-secureboot.der \
-    --modules out/kernel-pc/modules-install/lib/modules/7.2.15-lineage-pc-cachy
+bench/pc_bench.py check -s 192.168.1.50:5555
+bench/pc_bench.py run -s 192.168.1.50:5555 --label upstream --conditions bore1,bore0 --out bore.csv
+bench/pc_bench.py run -s 192.168.1.50:5555 --label upstream --conditions zram1,zram0 --tests mem,start --out zram.csv
+bench/pc_bench.py summary bore.csv
 ```
-
-It replaces the kernel and the modules in `system.img` (which must match the kernel), adds the zram and
-BBR files above, and keeps the rest: boot records, volume name, date and UUID, GRUB and its menu. The
-module indexes it writes are byte for byte those of the Android build: run on the official kernel's own
-modules, it gives back the official `modules.dep`, `.alias`, `.softdep` and `.load`.
-
-With Secure Boot on, GRUB is still upstream's: enroll both `ENROLL_THIS_KEY_IN_MOKMANAGER.der`
-(upstream's, for GRUB) and `ENROLL_THIS_KEY_TOO_cachy_kernel.der` (yours, for the kernel) in MokManager;
-`SECURE_BOOT.txt` on the stick says so. A system installed from this ISO still accepts upstream's whole updates,
-which put upstream's kernel back.
-
-### Changes from upstream
-
-Every file this fork adds or changes; the rest of the tree is upstream's as it is.
-
-**Kernel**
-
-- `kernel/patches/0100-sched-BORE-burst-oriented-response-enhancer.patch` (new): the BORE scheduler,
-  CachyOS's [7.2/sched/0001-bore.patch](https://github.com/CachyOS/kernel-patches/blob/master/7.2/sched/0001-bore.patch)
-  for a vanilla kernel, unchanged under a header that says where it comes from.
-- `kernel/patches/0101-cpufreq-amd-pstate-per-core-EPP-boost.patch` (new): the five commits of CachyOS's
-  `7.2/amd-pstate` branch that 7.2.15 lacks (per-core EPP boost, EPP cache fixes, their documentation), as
-  one diff; the branch's six other commits are already in 7.2.15.
-- `kernel/patches/0102-mm-mglru-promote-mapped-executable-folios.patch` (new): three commits of CachyOS's
-  `7.2/fixes` branch, as one diff: MGLRU keeps executable pages after their first use, as the classic LRU does.
-- `kernel/cachy.config` (new): `CONFIG_SCHED_BORE=y`; `CONFIG_ZRAM=y` with zstd as its default
-  compressor; `CONFIG_TCP_CONG_BBR=y` (cubic stays the default).
-- `kernel/cachy-lto.config` (new): `CONFIG_LTO_CLANG_THIN=y`.
-- `kernel/build_kernel.sh`: merges `cachy.config` and `cachy-lto.config` after `pc.config` and checks them
-  after `olddefconfig`; `KERNEL_LTO=none` leaves ThinLTO out; `LOCALVERSION=-cachy` names the release.
-- `kernel/test_cachy.py` (new): the fragments' options, nothing that would tie the kernel to newer CPUs,
-  no clash with `pc.config`, the order of the merge and of the patches.
-
-**Android**
-
-- `rootdir/fstab.zram` (new): `/dev/block/zram0` as swap, `zramsize=50%`.
-- `rootdir/init.pc.cachy.rc` (new): `swapon_all /vendor/etc/fstab.zram` on `late-fs`;
-  `persist.vendor.pc.tcp_bbr` `1`/`0` switches `tcp_congestion_control` between `bbr` and `cubic`.
-- `cachy.mk` (new): installs both, in `/vendor/etc` and `/vendor/etc/init`.
-- `device.mk`: one line at the end inherits `cachy.mk`. `fstab.pc` and `init.pc.rc` are not changed.
-- `sepolicy/vendor/file_contexts`: `/dev/block/zram0` is a `swap_block_device`, which init may swap on.
-- `rootdir/test_cachy.py` (new): the zram entry, how init turns it on, the BBR switch, the install paths.
-
-**ISO**
-
-- `iso/remaster_iso.py` (new): an official ISO with this kernel, its modules and the files above
-  ([An ISO without building Android](#an-iso-without-building-android)).
-- `iso/test_remaster_iso.py` (new): the module indexes, the room in `system.img`, the debugfs edits
-  (owner, mode, SELinux label; a failed command stops it), the key on the EFI image.
-
-**Measurements**
-
-- `bench/pc_bench.py` (new): A/B tests over adb on a real PC, with switches on one boot, and their summary
-  ([Measuring it](#measuring-it)).
-- `bench/schedlat.c`, `bench/memhog.c` (new): wake-up latency under load; memory pressure. Static, baseline x86_64.
-- `bench/test_pc_bench.py` (new): parsing of `am start`, `gfxinfo` and the programs' output, app choice,
-  condition order, the summary; builds and runs both programs.
-
-**Sources**
-
-- `local_manifest.xml`: a `fork` remote; `device/pc/pc_x86_64` comes from this fork's `lineage-24.0-cachy`.
-- `README.md`: this section (with [Download](#download)), and [Sources](#sources) downloads this fork's manifest.
-- `test_local_manifest.py`: the manifest's address in the README is this fork's.
 
 ## Status
 
@@ -179,7 +66,7 @@ Sync LineageOS 24.0 with the projects of LineageOS for PCs on top. They are list
 ```sh
 repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 mkdir -p .repo/local_manifests
-curl -o .repo/local_manifests/pc.xml https://raw.githubusercontent.com/postadelmaga/android_device_pc_x86_64/lineage-24.0-cachy/local_manifest.xml
+curl -o .repo/local_manifests/pc.xml https://raw.githubusercontent.com/mateusseiboth/android_device_pc_x86_64/lineage-24.0/local_manifest.xml
 repo sync
 device/pc/pc_x86_64/patches/apply.sh
 ```
@@ -274,6 +161,33 @@ Host tools: AOSP's prebuilts plus `grub2-mkimage` (Fedora's grub2 2.12 with `--s
 
 On a 32 GB machine Soong's analysis needs help: a large zstd zram, `GOGC=50 GOMEMLIMIT=20GiB`, and the
 `PRODUCT_SOURCE_ROOT_DIRS` exclusions in `device.mk` (other platforms' trees).
+
+### Trying a kernel without building Android
+
+The kernel builds without the Android tree, on any Linux machine (an ARM one too, cross-compiling); then
+`iso/remaster_iso.py` puts it and its modules into an official ISO, without root:
+
+```sh
+# the tree build_kernel.sh expects: kernel/pc (the kernel source as a git repository),
+# kernel/configs/b/android-6.12/android-base.config, external/linux-surface/patches/7.2, this repository
+# in device/pc/pc_x86_64. On aarch64, also ARCH=x86_64 KERNEL_CLANG=/usr/bin (Debian's clang 18 does).
+PC_SECUREBOOT_KEYS=~/keys device/pc/pc_x86_64/kernel/build_kernel.sh all
+sbsign --key ~/keys/pc-secureboot.key --cert ~/keys/pc-secureboot.crt \
+    --output bzImage.signed out/kernel-pc/arch/x86/boot/bzImage
+device/pc/pc_x86_64/iso/remaster_iso.py lineage-pc-gapps-<date>.iso lineage-pc-test.iso \
+    --kernel bzImage.signed --key ~/keys/pc-secureboot.der \
+    --modules out/kernel-pc/modules-install/lib/modules/<release>
+```
+
+It replaces the kernel, and the modules in `system.img` with their indexes (`modules.dep`, `.alias`,
+`.softdep`, `.load`, written as the Android build writes them: run on the official kernel's own modules,
+it gives back the official files byte for byte). Everything else stays: boot records, volume name, date
+and UUID, GRUB and its menu. A change on the Android side still needs the Android build.
+
+With Secure Boot on, GRUB is still the official one: `--key` puts your key beside it as
+`ENROLL_THIS_KEY_TOO_kernel.der`, and `SECURE_BOOT.txt` says to enroll both in MokManager. Without
+`--key`, the kernel must be signed with the key that signed the ISO's GRUB. A system installed from this
+ISO still takes the official updates, which put the official kernel back.
 
 ### Mesa host tools
 
@@ -921,6 +835,40 @@ control exists), `vendor.pc.power.pl1` and `.pl2` (`min,max` in watts), `.pl1_fi
 separated, empty without EPP or platform profile), `vendor.pc.power.charge_limit` (`1` when a limit can
 be set) and `vendor.pc.power.charge_limit_fixed` (the fixed cap, when that is all there is). SELinux:
 `pc_power_settings_prop` (system_ext public, set by `system_app`) and `vendor_pc_power_prop` (vendor).
+
+## Kernel tuning
+
+Changes taken from CachyOS for memory and scheduling, one at a time (#98): each has its own config fragment
+in `kernel/config.d/` (merged after `pc.config` and checked like it), its own block in
+`rootdir/init.pc.tuning.rc`, and its own kernel patch when it needs one, so it can be measured and
+reverted on its own. None of them changes the CPU baseline: the kernel still starts on every x86_64 CPU.
+
+**zram**: compressed swap in RAM, half the RAM's size, compressed with zstd (`kernel/config.d/zram.config`,
+`rootdir/fstab.zram`). Before, the kernel built zram as a module and nothing set up swap: lmkd killed
+cached apps as soon as RAM ran out. Now their memory is compressed first, which matters most on the 4 GB
+PCs. zram is built in, so `/dev/block/zram0` exists when init runs `swapon_all` at `late-fs`.
+`cat /proc/swaps` shows it.
+
+**BORE** (Burst-Oriented Response Enhancer, `kernel/patches/0100`, `kernel/config.d/bore.config`): EEVDF
+with a burst score per task, so a task that runs in short bursts (an app's UI thread, input) keeps its
+place ahead of one that holds the CPU for long stretches (dex2oat, a build in the Linux terminal). On a
+Ryzen 5 5600G it took the p90 scheduling latency under load from 1430 µs to 55 µs (#98).
+`echo 0 > /proc/sys/kernel/sched_bore` (root) turns it off until the next boot, for an A/B on one kernel.
+
+**MGLRU** (`kernel/patches/0101`, three commits from CachyOS's 7.2/fixes branch, by Baolin Wang): MGLRU
+(on in Fedora's config) reclaimed the code pages of running programs after one use, where the classic LRU
+keeps them, so under memory pressure an app's code was read back from disk on its next frame. Mapped
+executable pages are now promoted after their first use. No option: it changes how MGLRU reclaims.
+
+**TCP BBR**, opt-in (`kernel/config.d/bbr.config`): built in, cubic stays the default.
+`setprop persist.vendor.pc.tcp_bbr 1` switches to BBR, `0` back to cubic, and the choice is kept across
+reboots. It only paces what this PC sends.
+
+**amd-pstate** (`kernel/patches/0102`, five commits from CachyOS's 7.2/amd-pstate branch): fixes to how
+the driver caches the EPP value, and a per-core EPP boost, off by default. With `amd_pstate.epp_boost=1` on
+the command line (or `1` in `/sys/module/amd_pstate/parameters/epp_boost`), a core that stays at least half
+busy gets EPP `performance`, and the policy's EPP comes back 300 ms after it calms down. The policy's EPP
+is still the one the Power HAL writes, so the profiles keep working. Active mode, MSR-based Ryzens only.
 
 ## Ad blocking
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Put this fork's kernel into an official LineageOS for PCs ISO, without building Android.
+"""Put a kernel built with kernel/build_kernel.sh into an official ISO, without building Android: a
+kernel change can be tried on a real PC in minutes.
 
   iso/remaster_iso.py OFFICIAL.iso OUT.iso --kernel BZIMAGE --modules MODULES_DIR [--key DER] [--work DIR]
 
@@ -7,8 +8,8 @@ BZIMAGE replaces the ISO's kernel (sign it with sbsign first if it is to boot wi
 modules in its system.img (/system/vendor/lib/modules) give way to MODULES_DIR's
 (out/kernel-pc/modules-install/lib/modules/<release>), laid out as the Android build lays them out: flat,
 with modules.dep, modules.alias, modules.softdep and modules.load. The official modules cannot stay: they
-were built for the official kernel's release and signed with its builder's key. This fork's Android files
-go in too (rootdir/fstab.zram, rootdir/init.pc.cachy.rc, the zram0 line of vendor_file_contexts).
+were built for the official kernel's release and signed with its builder's key. Only the kernel and its
+modules change: a change on the Android side (rootdir/, sepolicy/) still needs the Android build.
 
 With Secure Boot on, the official GRUB (signed with upstream's key) starts this kernel only if the key that
 signed it is enrolled too: --key puts that key's .der (pc-secureboot.der) beside upstream's, on the EFI
@@ -30,28 +31,19 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DEVICE = HERE.parent
 FOLDER = 'lineage'
 MODULES = '/system/vendor/lib/modules'
 ANDROID_MODULES = '/vendor/lib/modules'
 INDEXES = ('modules.dep', 'modules.alias', 'modules.softdep', 'modules.load')
 VENDOR_FILE = 'u:object_r:vendor_file:s0'
-VENDOR_CONFIGS = 'u:object_r:vendor_configs_file:s0'
-CONTEXTS = '/system/vendor/etc/selinux/vendor_file_contexts'
-ZRAM_CONTEXT = '/dev/block/zram0 u:object_r:swap_block_device:s0'
-# (file in this tree, path in system.img)
-ANDROID_FILES = (
-    (DEVICE / 'rootdir/fstab.zram', '/system/vendor/etc/fstab.zram'),
-    (DEVICE / 'rootdir/init.pc.cachy.rc', '/system/vendor/etc/init/init.pc.cachy.rc'),
-)
 # What the build leaves free in system.img for files changed in place (BOARD_SYSTEMIMAGE_PARTITION_RESERVED_SIZE).
 RESERVE = 64 << 20
 # The installers up to 20261201 refuse an image whose size is a multiple of this (docs/UPDATES.md).
 INSTALLER_BUFFER = 256 << 10
-KERNEL_KEY = 'ENROLL_THIS_KEY_TOO_cachy_kernel.der'
+KERNEL_KEY = 'ENROLL_THIS_KEY_TOO_kernel.der'
 UPSTREAM_KEY = 'ENROLL_THIS_KEY_IN_MOKMANAGER.der'
 KEY_NOTE = f'''
-This ISO's kernel (cachy fork)
+This ISO's kernel
 Its kernel is signed with another key. Enroll {KERNEL_KEY} the same way, as well as
 {UPSTREAM_KEY} (GRUB's): with only that one, GRUB starts and the kernel is refused.
 '''
@@ -173,24 +165,12 @@ def put_file_commands(src, dest, label_path, mode='0100644'):
             f'ea_set -f {label_path} {dest} security.selinux']
 
 
-def debugfs_commands(old_files, modules, indexes, android_files, present, contexts, labels):
-    """Remove the official modules and their indexes, put ours and the fork's files in their place.
-    present: the android_files destinations system.img already has (an ISO remastered before)."""
+def debugfs_commands(old_files, modules, indexes, label):
+    """Remove the official modules and their indexes, then put the new ones in their place."""
     cmds = [f'rm {MODULES}/{name}' for name in sorted(old_files)]
     for name, path in sorted(modules.items()) + sorted(indexes.items()):
-        cmds += put_file_commands(path, f'{MODULES}/{name}', labels[VENDOR_FILE])
-    for src, dest in android_files:
-        cmds += ([f'rm {dest}'] if dest in present else []) + put_file_commands(src, dest, labels[VENDOR_CONFIGS])
-    if contexts:
-        cmds += [f'rm {CONTEXTS}'] + put_file_commands(contexts, CONTEXTS, labels[VENDOR_CONFIGS])
+        cmds += put_file_commands(path, f'{MODULES}/{name}', label)
     return cmds
-
-
-def with_zram_context(text):
-    """vendor_file_contexts with this fork's zram0 line (sepolicy/vendor/file_contexts), or None if it has it."""
-    if ZRAM_CONTEXT in text:
-        return None
-    return text.rstrip('\n') + '\n\n# zram swap (cachy fork: fstab.zram)\n' + ZRAM_CONTEXT + '\n'
 
 
 def edit_system(image, modules, work):
@@ -205,17 +185,8 @@ def edit_system(image, modules, work):
         os.truncate(image, size)
         run(['resize2fs', str(image)])
         print(f'system.img: grown to {size >> 20} MiB for the modules')
-    contexts = None
-    new_contexts = with_zram_context(debugfs(image, f'cat {CONTEXTS}'))
-    if new_contexts:
-        contexts = work / 'vendor_file_contexts'
-        contexts.write_text(new_contexts)
-    present = {f'{os.path.dirname(dest)}/{name}' for _, dest in ANDROID_FILES
-               for name in list_dir(image, os.path.dirname(dest))}
-    labels = {label: label_file(work, label) for label in (VENDOR_FILE, VENDOR_CONFIGS)}
     script = work / 'debugfs.cmds'
-    script.write_text('\n'.join(debugfs_commands(old, modules, indexes, ANDROID_FILES, present, contexts,
-                                                 labels)) + '\n')
+    script.write_text('\n'.join(debugfs_commands(old, modules, indexes, label_file(work, VENDOR_FILE))) + '\n')
     debugfs_script(image, script)
     run(['e2fsck', '-fn', str(image)])
     left = list_dir(image, MODULES)

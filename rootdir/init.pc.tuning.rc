@@ -1,4 +1,5 @@
-# This fork's additions (kernel/cachy.config), in /vendor/etc/init beside init.pc.rc, which stays as it is.
+# Memory and scheduling tuning (kernel/config.d/), in /vendor/etc/init beside init.pc.rc. One block per
+# change, so each one can be reverted on its own.
 
 # Compressed swap in RAM (fstab.zram): lmkd keeps more apps cached before it has to kill one. zram0
 # exists from the start (built in), and late-fs comes before any app runs.
