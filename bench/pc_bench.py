@@ -12,6 +12,14 @@ an A/B of one piece runs on one boot of one stick, and the rest of the system is
   asis            the system as it booted (the only one on upstream's kernel)
   bore1, bore0    kernel.sched_bore on, off
   zram1, zram0    the zram swap on, off
+  inherit2, inherit0  kernel.sched_burst_inherit_type: a new task takes its burst score from its
+                  ancestors (2, BORE's default; on Android every app forks from zygote), or starts fresh (0)
+  blur1, blur0    SurfaceFlinger's blurs on, off (wm disable-blur)
+  bfq1, bfq0      bfq or mq-deadline on every SATA, USB and eMMC disk
+  pc3, pc0        vm.page-cluster: swap-in reads 8 pages around a fault (3, the default) or one (0)
+  swap60, swap100 vm.swappiness
+
+A run without asis puts back, at its end, how the system boots for each switch it used (bfq excepted).
 
 Switching needs root: Settings > System > Root access (Developer options on), and allowing adb shell's su
 once. Each run goes through every condition, starting each time from the next one, so none always runs
@@ -49,13 +57,29 @@ HERE = Path(__file__).resolve().parent
 REMOTE = '/data/local/tmp'
 PROGRAMS = ('schedlat', 'memhog')
 FIELDS = ('time', 'label', 'run', 'condition', 'test', 'item', 'metric', 'value')
+# The I/O scheduler of every SATA, USB and eMMC disk that offers it.
+SCHEDULER = ('for q in /sys/block/sd*/queue/scheduler /sys/block/mmcblk*/queue/scheduler; do '
+             '[ -w $q ] && grep -qw {0} $q && echo {0} > $q; done; true')
 CONDITIONS = {
     'asis': None,
     'bore1': 'echo 1 > /proc/sys/kernel/sched_bore',
     'bore0': 'echo 0 > /proc/sys/kernel/sched_bore',
     'zram1': 'grep -q zram0 /proc/swaps || swapon /dev/block/zram0 || (mkswap /dev/block/zram0 && swapon /dev/block/zram0)',
     'zram0': 'grep -q zram0 /proc/swaps && swapoff /dev/block/zram0; true',
+    'inherit2': 'echo 2 > /proc/sys/kernel/sched_burst_inherit_type',
+    'inherit0': 'echo 0 > /proc/sys/kernel/sched_burst_inherit_type',
+    'blur1': 'wm disable-blur false',
+    'blur0': 'wm disable-blur true',
+    'bfq1': SCHEDULER.format('bfq'),
+    'bfq0': SCHEDULER.format('mq-deadline'),
+    'pc3': 'echo 3 > /proc/sys/vm/page-cluster',
+    'pc0': 'echo 0 > /proc/sys/vm/page-cluster',
+    'swap60': 'echo 60 > /proc/sys/vm/swappiness',
+    'swap100': 'echo 100 > /proc/sys/vm/swappiness',
 }
+# What each switch goes back to after a run without asis: how the system boots. bfq is left as it is (it
+# depends on the kernel).
+DEFAULTS = {'bore': 'bore1', 'zram': 'zram1', 'inherit': 'inherit2', 'blur': 'blur1', 'pc': 'pc3', 'swap': 'swap60'}
 TESTS = ('sched', 'start', 'jank', 'mem')
 # Apps tried first for start and mem, when installed; then the other launcher apps, by name.
 PREFERRED = ('com.android.settings', 'com.android.vending', 'org.lineageos.jelly', 'com.android.chrome',
@@ -146,6 +170,11 @@ def rotate(conditions, run):
     """Run n starts from condition n % len, so no condition always goes first."""
     k = run % len(conditions)
     return conditions[k:] + conditions[:k]
+
+
+def switch_name(condition):
+    """'bore0' -> 'bore', 'swap100' -> 'swap', 'asis' -> 'asis'."""
+    return re.sub(r'\d+$', '', condition)
 
 
 def killinfo_count(events):
@@ -421,10 +450,10 @@ def run(args):
                         bench.row(r, cond, t, 'error', 'count', 1)
                     bench.thermal_rows(r, cond, t, before, dev.thermal())
         if 'asis' not in conditions and root:
-            # Back to how the system booted: BORE and zram on.
-            for c in ('bore1', 'zram1'):
-                if c.rstrip('1') in args.conditions:
-                    dev.sh(CONDITIONS[c], root=True, check=False)
+            # Back to how the system booted (DEFAULTS), for each switch the run used.
+            for prefix in {switch_name(c) for c in conditions}:
+                if prefix in DEFAULTS:
+                    dev.sh(CONDITIONS[DEFAULTS[prefix]], root=True, check=False)
     print(f'rows in {args.out}')
 
 

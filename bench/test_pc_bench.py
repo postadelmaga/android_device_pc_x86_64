@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pc_bench import (CONDITIONS, build_programs, choose_apps, killinfo_count, parse_am_start, parse_gfxinfo,
+from pc_bench import (CONDITIONS, DEFAULTS, switch_name, build_programs, choose_apps, killinfo_count, parse_am_start, parse_gfxinfo,
                       parse_kv, parse_launcher_apps, parse_scrollable, parse_thermal, rotate, summarize, summary_table)
 
 AM_START = """Starting: Intent { act=android.intent.action.MAIN cmp=com.android.settings/.Settings }
@@ -102,6 +102,21 @@ class ConditionsTest(unittest.TestCase):
         self.assertIn('sched_bore', CONDITIONS['bore0'])
         self.assertIn('swapoff /dev/block/zram0', CONDITIONS['zram0'])
         self.assertIn('swapon /dev/block/zram0', CONDITIONS['zram1'])
+        self.assertIn('echo 0 > /proc/sys/kernel/sched_burst_inherit_type', CONDITIONS['inherit0'])
+        self.assertIn('echo bfq > $q', CONDITIONS['bfq1'])
+        self.assertIn('echo mq-deadline > $q', CONDITIONS['bfq0'])
+
+    def test_every_switch_has_two_sides_and_a_boot_default(self):
+        names = {}
+        for c in CONDITIONS:
+            names.setdefault(switch_name(c), []).append(c)
+        for name, sides in names.items():
+            if name == 'asis':
+                continue
+            with self.subTest(switch=name):
+                self.assertEqual(len(sides), 2)
+                if name != 'bfq':
+                    self.assertIn(DEFAULTS[name], sides)
 
 
 class SummaryTest(unittest.TestCase):
