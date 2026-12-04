@@ -1,0 +1,42 @@
+From: postadelmaga (issue #98)
+Subject: [PATCH] cgroup-v1: CAP_SYS_NICE may move any task, as in Android's kernel
+
+Android's system_server moves every app's processes between its cgroup v1
+groups (cpuset, cpu and blkio: top-app, foreground, background, ...) as
+their state changes, and each app runs under a uid of its own. Mainline lets
+a task move another one between v1 groups only when its euid is root or the
+target's uid, so every move system_server makes fails with EACCES:
+
+  libprocessgroup: AddTidToCgroup failed to write '1859'; path=top-app; process: Permission denied
+
+about 2000 times in one boot of a Chuwi UBook (Celeron N4100). An app does
+not follow its state, so Android's rules for each group do not reach it:
+init.rc gives the background blkio group a BFQ weight of 10, for one.
+
+Android's common kernel lets a task with CAP_SYS_NICE (system_server has
+it) move any task. The same four lines here.
+
+Source: https://android.googlesource.com/kernel/common, branch android16-6.12,
+kernel/cgroup/cgroup-v1.c, __cgroup1_procs_write().
+
+diff --git a/kernel/cgroup/cgroup-v1.c b/kernel/cgroup/cgroup-v1.c
+index a4337c9b5..6495af7a3 100644
+--- a/kernel/cgroup/cgroup-v1.c
++++ b/kernel/cgroup/cgroup-v1.c
+@@ -521,9 +521,15 @@ static ssize_t __cgroup1_procs_write(struct kernfs_open_file *of,
+ 	 */
+ 	cred = of->file->f_cred;
+ 	tcred = get_task_cred(task);
++	/*
++	 * CAP_SYS_NICE may move any task, as in Android's common kernel: Android's
++	 * system_server moves the apps' processes between its cpuset, cpu and blkio
++	 * groups, and an app runs under a uid of its own.
++	 */
+ 	if (!uid_eq(cred->euid, GLOBAL_ROOT_UID) &&
+ 	    !uid_eq(cred->euid, tcred->uid) &&
+-	    !uid_eq(cred->euid, tcred->suid))
++	    !uid_eq(cred->euid, tcred->suid) &&
++	    !ns_capable(tcred->user_ns, CAP_SYS_NICE))
+ 		ret = -EACCES;
+ 	put_cred(tcred);
+ 	if (ret)
