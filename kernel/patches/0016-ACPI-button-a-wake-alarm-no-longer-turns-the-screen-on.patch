@@ -10,6 +10,10 @@ The key now goes out a moment after resume, once the device that woke the
 PC has counted its wakeup event, and only when something else than the
 clock (the RTC or alarmtimer) did: the power button, a key, the mouse,
 the lid, or a wake no source recorded still light the screen.
+
+The ACPI buttons' own wakeup events are left out: the firmware of a Chuwi
+UBook (Celeron N4100) notifies the power button and the lid from _WAK on
+every resume, so every wake looked like a press (#127).
 ---
 --- a/drivers/acpi/button.c
 +++ b/drivers/acpi/button.c
@@ -34,7 +38,7 @@ the lid, or a wake no source recorded still light the screen.
  };
  
  static long lid_init_state = -1;
-@@ -492,18 +499,71 @@
+@@ -492,18 +499,85 @@
  }
  
  #ifdef CONFIG_PM_SLEEP
@@ -47,6 +51,20 @@ the lid, or a wake no source recorded still light the screen.
 + */
 +#define ACPI_BUTTON_WAKE_DELAY_MS	250
 +
++/*
++ * The ACPI buttons' own wakeup events do not count: some firmware notifies the power button and the
++ * lid on every resume (from _WAK), whatever woke the PC.
++ */
++static bool acpi_button_own_wakeup(struct wakeup_source *ws)
++{
++	const struct acpi_device_id *id;
++
++	for (id = button_device_ids; id->id[0]; id++)
++		if (strstarts(ws->name, id->id))
++			return true;
++	return false;
++}
++
 +static void acpi_button_count_wakeups(unsigned long *clock, unsigned long *other)
 +{
 +	struct rtc_device *rtc = rtc_class_open(CONFIG_RTC_HCTOSYS_DEVICE);
@@ -58,7 +76,7 @@ the lid, or a wake no source recorded still light the screen.
 +	*other = 0;
 +	idx = wakeup_sources_read_lock();
 +	for (ws = wakeup_sources_walk_start(); ws; ws = wakeup_sources_walk_next(ws)) {
-+		if (!ws->dev)
++		if (!ws->dev || acpi_button_own_wakeup(ws))
 +			continue;
 +		if (!strncmp(ws->name, "alarmtimer", 10) ||
 +		    (rtc_name && !strcmp(ws->name, rtc_name)))
@@ -107,7 +125,7 @@ the lid, or a wake no source recorded still light the screen.
  
  	button->suspended = false;
  	if (button->type == ACPI_BUTTON_TYPE_LID) {
-@@ -512,13 +572,9 @@
+@@ -512,13 +586,9 @@
  		acpi_lid_initialize_state(button);
  	}
  
@@ -124,7 +142,7 @@ the lid, or a wake no source recorded still light the screen.
  	return 0;
  }
  #endif
-@@ -699,6 +755,12 @@
+@@ -699,6 +769,12 @@
  		input->name = ACPI_BUTTON_DEVICE_NAME_POWER;
  		input_set_capability(input, EV_KEY, KEY_POWER);
  		input_set_capability(input, EV_KEY, KEY_WAKEUP);
