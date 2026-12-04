@@ -1,0 +1,39 @@
+block: bfq by default on single queue devices, from CachyOS.
+
+Source: https://github.com/CachyOS/linux, branch 7.2/cachy, c96287bc1eda "CACHY: Use BFQ for SQ devices
+and mq-deadline for MQ devices" (Eric Naim). Only its single queue half, without CONFIG_CACHY: multi
+queue devices (NVMe) keep "none" as in mainline.
+
+Mainline gives single queue devices (USB sticks, SATA disks, eMMC: one hardware queue) mq-deadline,
+which knows no priorities between processes. BFQ (built in, CONFIG_IOSCHED_BFQ=y in Fedora's config)
+shares the disk by weight and keeps interactive reads ahead of bulk writes, and Android already sets
+its weights: init.rc gives the background blkio group blkio.bfq.weight 10, which mq-deadline ignores.
+A system on a USB stick, or a PC with a SATA disk or eMMC, is where an app waits behind another one's
+writes. mq-deadline stays the fallback when bfq is not there, and any scheduler can still be chosen
+in /sys/block/*/queue/scheduler.
+
+diff --git a/block/elevator.c b/block/elevator.c
+index 2161b6eea..d8173df05 100644
+--- a/block/elevator.c
++++ b/block/elevator.c
+@@ -741,11 +741,17 @@ void elevator_set_default(struct request_queue *q)
+ 		return;
+ 
+ 	/*
+-	 * For single queue devices, default to using mq-deadline. If we
+-	 * have multiple queues or mq-deadline is not available, default
+-	 * to "none".
++	 * For single queue devices (USB sticks, SATA disks, eMMC), default to
++	 * using bfq, else mq-deadline. If we have multiple queues or neither
++	 * is available, default to "none".
+ 	 */
++	if (IS_ENABLED(CONFIG_IOSCHED_BFQ))
++		ctx.name = "bfq";
+ 	ctx.type = elevator_find_get(ctx.name);
++	if (!ctx.type && IS_ENABLED(CONFIG_IOSCHED_BFQ)) {
++		ctx.name = "mq-deadline";
++		ctx.type = elevator_find_get(ctx.name);
++	}
+ 	if (!ctx.type)
+ 		return;
+ 
