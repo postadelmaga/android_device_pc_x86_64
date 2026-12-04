@@ -1,0 +1,26 @@
+From: test only, not for upstream (#127)
+Subject: [PATCH] ACPI: button: wake_count_buttons parameter for an A/B test
+
+---
+--- a/drivers/acpi/button.c
++++ b/drivers/acpi/button.c
+@@ -508,6 +508,10 @@
+  */
+ #define ACPI_BUTTON_WAKE_DELAY_MS	250
+ 
++/* Test only (#127): 1 counts the buttons' own wakeup events again, as 0016 did before. */
++static bool wake_count_buttons;
++module_param(wake_count_buttons, bool, 0644);
++
+ /*
+  * The ACPI buttons' own wakeup events do not count: some firmware notifies the power button and the
+  * lid on every resume (from _WAK), whatever woke the PC.
+@@ -533,7 +537,7 @@
+ 	*other = 0;
+ 	idx = wakeup_sources_read_lock();
+ 	for (ws = wakeup_sources_walk_start(); ws; ws = wakeup_sources_walk_next(ws)) {
+-		if (!ws->dev || acpi_button_own_wakeup(ws))
++		if (!ws->dev || (!wake_count_buttons && acpi_button_own_wakeup(ws)))
+ 			continue;
+ 		if (!strncmp(ws->name, "alarmtimer", 10) ||
+ 		    (rtc_name && !strcmp(ws->name, rtc_name)))
