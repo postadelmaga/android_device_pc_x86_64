@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from pc_bench import (CONDITIONS, build_programs, choose_apps, killinfo_count, parse_am_start, parse_gfxinfo,
-                      parse_kv, parse_launcher_apps, rotate, summarize, summary_table)
+                      parse_kv, parse_launcher_apps, parse_scrollable, parse_thermal, rotate, summarize, summary_table)
 
 AM_START = """Starting: Intent { act=android.intent.action.MAIN cmp=com.android.settings/.Settings }
 Status: ok
@@ -50,6 +50,25 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(parse_kv(out, 'schedlat')['p99'], 178.6)
         with self.assertRaises(ValueError):
             parse_kv('nothing', 'schedlat')
+
+    def test_thermal_prefers_the_cpu_package_and_sums_the_throttle_counters(self):
+        text = ("zone acpitz 51000\nzone x86_pkg_temp 63500\nzone battery 33000\n"
+                "throttle 2\nthrottle 0\nthrottle 5\nthrottle 1\nthrottle 4\n")
+        self.assertEqual(parse_thermal(text), {'temp_c': 63.5, 'throttle': 12})
+
+    def test_thermal_without_a_cpu_zone_takes_the_hottest_and_skips_missing_counters(self):
+        self.assertEqual(parse_thermal("zone battery 31000\nzone INT3400 Thermal 20000\nzone skin 44000\n"),
+                         {'temp_c': 44.0})
+        self.assertEqual(parse_thermal(''), {})
+
+    def test_scrollable_takes_the_largest_scrolling_view(self):
+        xml = ('<hierarchy><node class="android.widget.FrameLayout" scrollable="false" bounds="[0,0][1920,1280]">'
+               '<node class="androidx.recyclerview.widget.RecyclerView" scrollable="true" bounds="[0,100][300,200]"/>'
+               '<node class="android.widget.ScrollView" scrollable="true" bounds="[269,264][771,1057]"/>'
+               '</node></hierarchy>')
+        self.assertEqual(parse_scrollable(xml), (269, 264, 771, 1057))
+        self.assertIsNone(parse_scrollable('<hierarchy><node scrollable="false" bounds="[0,0][10,10]"/></hierarchy>'))
+        self.assertIsNone(parse_scrollable('ERROR: could not get idle state.'))
 
     def test_killinfo(self):
         self.assertEqual(killinfo_count('12-03 killinfo: [1,2]\nam_proc_start\n12-03 killinfo: [3]\n'), 2)

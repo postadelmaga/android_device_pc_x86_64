@@ -25,6 +25,10 @@ Tests:
           how they start again (HOT, WARM, COLD)
   boot    when the screen came on in this boot (events log), recorded once per invocation
 
+Around every test, rows of test "thermal" (item: the test) record the CPU's temperature at its start and end
+and the CPU's thermal throttle events during it: a small PC that heats up gets slower from one series to the
+next, which is not the kernel.
+
 schedlat and memhog (bench/*.c) are built static for baseline x86_64 with musl-gcc or gcc and pushed to
 /data/local/tmp.
 """
@@ -103,6 +107,20 @@ def parse_gfxinfo(text):
     return out
 
 
+def parse_scrollable(xml):
+    """uiautomator dump: the bounds (x1, y1, x2, y2) of the largest scrollable view, or None."""
+    best = None
+    for node in re.findall(r'<node [^>]*>', xml):
+        if 'scrollable="true"' not in node:
+            continue
+        m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+        if m:
+            x1, y1, x2, y2 = map(int, m.groups())
+            if best is None or (x2 - x1) * (y2 - y1) > (best[2] - best[0]) * (best[3] - best[1]):
+                best = (x1, y1, x2, y2)
+    return best
+
+
 def parse_launcher_apps(text):
     """cmd package query-activities --brief: 'pkg/.Activity' lines -> {pkg: component}, first one kept."""
     apps = {}
@@ -133,6 +151,39 @@ def rotate(conditions, run):
 def killinfo_count(events):
     """lmkd's kills in the events log ('killinfo' lines)."""
     return sum(1 for line in events.splitlines() if 'killinfo' in line)
+
+
+# The thermal zones, then the CPU's thermal throttle counters (each core's, and the package's once).
+THERMAL = ('for z in /sys/class/thermal/thermal_zone*; do echo "zone $(cat $z/type) $(cat $z/temp)"; done 2>/dev/null; '
+           'for f in /sys/devices/system/cpu/cpu*/thermal_throttle/core_throttle_count '
+           '/sys/devices/system/cpu/cpu0/thermal_throttle/package_throttle_count; do '
+           '[ -r $f ] && echo "throttle $(cat $f)"; done; true')
+CPU_ZONES = ('x86_pkg_temp', 'cpu', 'soc', 'acpitz')
+
+
+def parse_thermal(text):
+    """THERMAL's output -> {'temp_c': the CPU's temperature, 'throttle': throttle events so far}.
+    The CPU is x86_pkg_temp when the kernel has it, else the first zone named like a CPU, else the hottest
+    zone. Either key is missing when nothing was readable."""
+    zones, throttle = [], None
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[0] == 'zone' and parts[2].lstrip('-').isdigit():
+            zones.append((parts[1], int(parts[2]) / 1000))
+        elif len(parts) == 2 and parts[0] == 'throttle' and parts[1].isdigit():
+            throttle = (throttle or 0) + int(parts[1])
+    out = {}
+    for name in CPU_ZONES:
+        found = [t for z, t in zones if name in z.lower()]
+        if found:
+            out['temp_c'] = found[0]
+            break
+    else:
+        if zones:
+            out['temp_c'] = max(t for _, t in zones)
+    if throttle is not None:
+        out['throttle'] = throttle
+    return out
 
 
 # ---- the device ------------------------------------------------------------------------------------------
@@ -174,6 +225,9 @@ class Device:
     def home(self):
         self.sh('input keyevent KEYCODE_HOME')
 
+    def thermal(self):
+        return parse_thermal(self.sh(THERMAL, check=False, timeout=60))
+
 
 def build_programs(cache):
     cache.mkdir(parents=True, exist_ok=True)
@@ -202,6 +256,15 @@ class Bench:
         self.writer.writerow([datetime.now().isoformat(timespec='seconds'), self.args.label, run, cond, test,
                               item, metric, value])
         self.args.out_file.flush()
+
+    def thermal_rows(self, run, cond, test, before, after):
+        """The CPU's temperature at the start and end of a test, and its throttle events during it."""
+        if 'temp_c' in before:
+            self.row(run, cond, 'thermal', test, 'temp_start_c', before['temp_c'])
+        if 'temp_c' in after:
+            self.row(run, cond, 'thermal', test, 'temp_end_c', after['temp_c'])
+        if 'throttle' in before and 'throttle' in after:
+            self.row(run, cond, 'thermal', test, 'throttle_events', after['throttle'] - before['throttle'])
 
     def loaded(self, fn):
         """fn() idle, then fn() while the hogs spin; yields ('idle'|'load', result)."""
@@ -243,14 +306,22 @@ class Bench:
         pkg = 'com.android.settings'
 
         def scroll():
-            self.dev.sh(f'am start -S -W -n {pkg}/.Settings')
+            # Full screen (windowing mode 1): on the desktop Settings opens as a window wherever it was last,
+            # and swipes at the middle of the screen could miss it. The swipes go inside its list.
+            self.dev.sh(f'am start -S -W --windowingMode 1 -n {pkg}/.Settings')
             time.sleep(2)
+            xml = self.dev.sh(f'uiautomator dump {REMOTE}/ui.xml >/dev/null 2>&1; cat {REMOTE}/ui.xml', check=False)
+            box = parse_scrollable(xml) or (0, 0, w, h)
+            x, top, height = (box[0] + box[2]) // 2, box[1], box[3] - box[1]
             self.dev.sh(f'dumpsys gfxinfo {pkg} reset')
             for i in range(self.args.swipes):
-                y1, y2 = (int(h * .8), int(h * .25)) if i % 2 == 0 else (int(h * .25), int(h * .8))
-                self.dev.sh(f'input swipe {w // 2} {y1} {w // 2} {y2} 180')
+                y1, y2 = (top + int(height * .8), top + int(height * .25))
+                if i % 2:
+                    y1, y2 = y2, y1
+                self.dev.sh(f'input swipe {x} {y1} {x} {y2} 180')
                 time.sleep(.4)
             res = parse_gfxinfo(self.dev.sh(f'dumpsys gfxinfo {pkg}'))
+            res['list_h_px'] = height
             self.dev.home()
             return res
         for load, res in self.loaded(scroll):
@@ -342,11 +413,13 @@ def run(args):
                     dev.sh(CONDITIONS[cond], root=True)
                 for t in tests:
                     print(f'{datetime.now():%H:%M:%S} run {r}/{args.runs} {cond} {t}', flush=True)
+                    before = dev.thermal()
                     try:
                         getattr(bench, t)(r, cond)
                     except (RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
                         print(f'  {t} failed: {e}', file=sys.stderr)
                         bench.row(r, cond, t, 'error', 'count', 1)
+                    bench.thermal_rows(r, cond, t, before, dev.thermal())
         if 'asis' not in conditions and root:
             # Back to how the system booted: BORE and zram on.
             for c in ('bore1', 'zram1'):
